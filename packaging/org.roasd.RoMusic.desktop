@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Ro-Music
+Comment=Local-first music player for KDE Plasma
+Exec=ro-music %U
+Icon=org.roasd.RoMusic
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+MimeType=audio/mpeg;audio/flac;audio/x-wav;audio/ogg;audio/opus;audio/mp4;
+StartupNotify=true
+StartupWMClass=org.roasd.RoMusic

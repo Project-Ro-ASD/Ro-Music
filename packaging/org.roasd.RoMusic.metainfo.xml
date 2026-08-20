@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.roasd.RoMusic</id>
+  <name>Ro-Music</name>
+  <summary>Local-first music player for KDE Plasma</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="org.roasd">
+    <name>Ro-ASD</name>
+  </developer>
+  <description>
+    <p>Ro-Music is a native KDE music player focused on local libraries, responsive playback and cover-driven visuals.</p>
+  </description>
+  <launchable type="desktop-id">org.roasd.RoMusic.desktop</launchable>
+  <url type="homepage">https://github.com/Project-Ro-ASD</url>
+  <provides><binary>ro-music</binary></provides>
+  <categories><category>AudioVideo</category><category>Audio</category></categories>
+  <content_rating type="oars-1.1"/>
+</component>

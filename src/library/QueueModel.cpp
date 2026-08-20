@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "QueueModel.h"
+
+#include <utility>
+
+namespace RoMusic {
+
+QueueModel::QueueModel(QObject *parent)
+    : QAbstractListModel(parent)
+{
+}
+
+int QueueModel::rowCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : m_tracks.size();
+}
+
+QVariant QueueModel::data(const QModelIndex &index, int role) const
+{
+    if(!index.isValid() || index.row() < 0 || index.row() >= m_tracks.size()) {
+        return {};
+    }
+
+    const auto &track = m_tracks.at(index.row());
+    switch(role) {
+    case IdRole:
+        return track.id;
+    case UrlRole:
+        return track.url;
+    case TitleRole:
+        return track.title;
+    case ArtistRole:
+        return track.artist;
+    case AlbumRole:
+        return track.album;
+    case DurationRole:
+        return track.durationUs / 1000;
+    case CoverUrlRole:
+        return track.coverUrl;
+    case IsCurrentRole:
+        return index.row() == m_currentIndex;
+    default:
+        return {};
+    }
+}
+
+QHash<int, QByteArray> QueueModel::roleNames() const
+{
+    return {
+        {IdRole, "trackId"},
+        {UrlRole, "trackUrl"},
+        {TitleRole, "title"},
+        {ArtistRole, "artist"},
+        {AlbumRole, "album"},
+        {DurationRole, "durationMs"},
+        {CoverUrlRole, "coverUrl"},
+        {IsCurrentRole, "isCurrent"},
+    };
+}
+
+int QueueModel::count() const
+{
+    return m_tracks.size();
+}
+
+int QueueModel::currentIndex() const
+{
+    return m_currentIndex;
+}
+
+void QueueModel::setCurrentIndex(int index)
+{
+    if(index < -1 || index >= m_tracks.size() || index == m_currentIndex) {
+        return;
+    }
+
+    const int previous = m_currentIndex;
+    m_currentIndex = index;
+    if(previous >= 0) {
+        emit dataChanged(this->index(previous), this->index(previous), {IsCurrentRole});
+    }
+    if(m_currentIndex >= 0) {
+        emit dataChanged(this->index(m_currentIndex), this->index(m_currentIndex), {IsCurrentRole});
+    }
+    emit currentIndexChanged();
+}
+
+void QueueModel::appendTracks(QVector<Track> tracks)
+{
+    if(tracks.isEmpty()) {
+        return;
+    }
+    const int first = m_tracks.size();
+    const int last = first + tracks.size() - 1;
+    beginInsertRows({}, first, last);
+    for(auto &track : tracks) {
+        m_tracks.append(std::move(track));
+    }
+    endInsertRows();
+    emit countChanged();
+}
+
+void QueueModel::clear()
+{
+    if(m_tracks.isEmpty()) {
+        return;
+    }
+    beginResetModel();
+    m_tracks.clear();
+    m_currentIndex = -1;
+    endResetModel();
+    emit countChanged();
+    emit currentIndexChanged();
+}
+
+const Track *QueueModel::trackAt(int index) const
+{
+    return index >= 0 && index < m_tracks.size() ? &m_tracks.at(index) : nullptr;
+}
+
+} // namespace RoMusic

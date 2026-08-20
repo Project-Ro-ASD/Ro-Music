@@ -1,0 +1,130 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+cmake_minimum_required(VERSION 3.28)
+
+project(RoMusic VERSION 0.0.1 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Concurrent DBus Gui Qml Quick QuickControls2 ShaderTools Test)
+find_package(KF6DBusAddons REQUIRED)
+find_package(KF6Kirigami REQUIRED)
+find_package(TagLib REQUIRED)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(GStreamer REQUIRED IMPORTED_TARGET gstreamer-1.0)
+
+qt_standard_project_setup(REQUIRES 6.8)
+
+set(RO_MUSIC_CORE_SOURCES
+    src/audio/PlaybackController.cpp
+    src/audio/PlaybackController.h
+    src/integrations/MprisService.cpp
+    src/integrations/MprisService.h
+    src/library/QueueModel.cpp
+    src/library/QueueModel.h
+    src/library/Track.h
+    src/metadata/MetadataReader.cpp
+    src/metadata/MetadataReader.h
+    src/visual/PaletteExtractor.cpp
+    src/visual/PaletteExtractor.h
+)
+
+qt_add_executable(ro-music
+    src/main.cpp
+    ${RO_MUSIC_CORE_SOURCES}
+)
+
+qt_add_qml_module(ro-music
+    URI org.roasd.RoMusic
+    VERSION 1.0
+    QML_FILES
+        qml/Main.qml
+        qml/components/WaveSeek.qml
+)
+
+qt_add_shaders(ro-music ro-music-shaders
+    PREFIX "/org/roasd/RoMusic/shaders"
+    FILES shaders/wave.frag
+)
+
+target_include_directories(ro-music PRIVATE src)
+target_link_libraries(ro-music PRIVATE
+    Qt6::Core
+    Qt6::Concurrent
+    Qt6::DBus
+    Qt6::Gui
+    Qt6::Qml
+    Qt6::Quick
+    Qt6::QuickControls2
+    KF6::DBusAddons
+    KF6Kirigami
+    PkgConfig::GStreamer
+    TagLib::tag
+)
+target_compile_options(ro-music PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Werror=return-type>
+)
+set_target_properties(ro-music PROPERTIES
+    OUTPUT_NAME ro-music
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+)
+
+include(GNUInstallDirs)
+install(TARGETS ro-music RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES packaging/org.roasd.RoMusic.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES packaging/org.roasd.RoMusic.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
+install(FILES packaging/org.roasd.RoMusic.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+
+enable_testing()
+qt_add_executable(ro-music-palette-test
+    tests/PaletteExtractorTest.cpp
+    src/visual/PaletteExtractor.cpp
+    src/visual/PaletteExtractor.h
+)
+target_include_directories(ro-music-palette-test PRIVATE src)
+target_link_libraries(ro-music-palette-test PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
+target_compile_options(ro-music-palette-test PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Werror=return-type>
+)
+add_test(NAME ro-music-palette-test COMMAND ro-music-palette-test)
+
+qt_add_executable(ro-music-queue-test
+    tests/QueueModelTest.cpp
+    src/library/QueueModel.cpp
+    src/library/QueueModel.h
+    src/library/Track.h
+)
+target_include_directories(ro-music-queue-test PRIVATE src)
+target_link_libraries(ro-music-queue-test PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
+target_compile_options(ro-music-queue-test PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Werror=return-type>
+)
+add_test(NAME ro-music-queue-test COMMAND ro-music-queue-test)
+
+qt_add_executable(ro-music-playback-test
+    tests/PlaybackControllerTest.cpp
+    src/audio/PlaybackController.cpp
+    src/audio/PlaybackController.h
+    src/library/QueueModel.cpp
+    src/library/QueueModel.h
+    src/library/Track.h
+    src/metadata/MetadataReader.cpp
+    src/metadata/MetadataReader.h
+    src/visual/PaletteExtractor.cpp
+    src/visual/PaletteExtractor.h
+)
+target_include_directories(ro-music-playback-test PRIVATE src)
+target_link_libraries(ro-music-playback-test PRIVATE
+    Qt6::Concurrent
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Test
+    PkgConfig::GStreamer
+    TagLib::tag
+)
+target_compile_options(ro-music-playback-test PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Werror=return-type>
+)
+add_test(NAME ro-music-playback-test COMMAND ro-music-playback-test)
+set_tests_properties(ro-music-playback-test PROPERTIES TIMEOUT 15)

@@ -1,0 +1,10 @@
+/build/
+/build-*/
+/.cache/
+/.qt/
+/.vscode/
+/.idea/
+/local-references/
+*.user
+*.swp
+*~
