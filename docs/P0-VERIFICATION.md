@@ -55,5 +55,38 @@ Bu ölçüm tek bir Fedora 44 Plasma/Wayland oturumunda, 1,75 DPR ve Qt renderer
 - Oynatma sürerken fiziksel USB/Bluetooth/PipeWire ses aygıtı kaybı ve yeniden
   bağlanması. Eksik sink ile başlangıç testi yalnız yazılım hata yolunu kapsar.
 
-Bu açık maddeler P0.5 kodunu engellemez; genel dağıtım veya Ro-ASD image kabulünü
-engeller. Project-Ro-ASD hazırlık dondurması kaldırılmadan entegrasyon yapılmaz.
+2026-08-20 otomatik turu itibarıyla bu açık saha maddeleri P0.5 kodunu değil,
+genel dağıtım veya Ro-ASD image kabulünü engelliyordu. Aşağıdaki 2026-08-21 manuel
+kanıtı bu hükmü seek etkileşimi için değiştirmiştir. Project-Ro-ASD hazırlık
+dondurması kaldırılmadan entegrasyon hiçbir durumda yapılmaz.
+
+## 2026-08-21 gerçek kullanıcı testi — kabul yeniden açıldı
+
+Plasma/Wayland üzerinde üç sentetik FLAC, üç farklı sidecar kapak, Unicode
+metadata, bilerek bozuk MP3 ve kullanıcının seçtiği gerçek bir şarkıyla manuel tur
+yapıldı.
+
+Başarılı gözlemler:
+
+- Oynatma, duraklatma, volume, previous/next ve otomatik kuyruk geçişi.
+- Metadata, Unicode, kapak, kapak kaynaklı arka plan ve sağ kuyruk paneli.
+- Kuyruktan seçim, fullscreen, dosya açma, hata gösterimi ve diğer temel P0
+  kontrolleri.
+
+Başarısız veya yetersiz gözlemler:
+
+- Seek bar bazen tıklanan konuma gitmedi; bazen oynatma durdu veya ses geri
+  gelmedi. Hata intermittent idi.
+- `Azaltılmış` ve `Kapalı` animasyon modları kullanıcı tarafından ayırt edilemedi;
+  mevcut kod ikisinde de wave shader'ı aynı şekilde gizliyor.
+- Previous/play/next grubu, aynı merkezlenen satırdaki sağ volume slider nedeniyle
+  optik olarak sola kayıyor.
+- Kırmızı/sıcak kapakta `+160°` hue ile üretilen turkuaz primary accent kullanıcıya
+  kapakla uyumlu görünmedi.
+- İlk GUI başlatma denemelerinde eski görünmeyen süreç single-instance D-Bus adını
+  tuttu; temiz süreçten sonra pencere ve MPRIS doğru açıldı.
+
+Hüküm: Önceki “P0.5 kodunu engellemez” ifadesi yalnız 2026-08-20 otomatik kanıtı
+için geçerlidir. Bu daha yeni manuel kanıt P0 etkileşim kabulünü yeniden açmıştır.
+`docs/CONTINUATION.md` içindeki P0.6 tamamlanmadan genel dağıtım, P1 veya Ro-ASD
+entegrasyonu yapılmaz.

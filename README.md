@@ -5,6 +5,10 @@ Ro-Music is a native, local-first music player for KDE Plasma. The current
 cover-driven visual language before the library and online metadata systems
 are built.
 
+The durable development handoff, current blockers and exact next steps are in
+[`docs/CONTINUATION.md`](docs/CONTINUATION.md). Read it before continuing work;
+the P0 interaction gate is currently reopened by real-user seek findings.
+
 ## Current prototype
 
 - C++20, Qt 6, Qt Quick/QML and Kirigami

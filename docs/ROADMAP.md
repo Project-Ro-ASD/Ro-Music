@@ -17,8 +17,9 @@ D-Bus, masaüstü ve ayar yollarını kıracağı için migration gerektirir.
 
 ## P0 — Teknik oynatıcı prototipi
 
-Durum: kod, P0.5 hata corpus'u ve otomatik kabul testleri tamamlandı; fiziksel
-donanım matrisi sürüm kapısı olarak açık.
+Durum: otomatik P0.5 corpus'u yeşil; 2026-08-21 gerçek kullanıcı testinde
+intermittent seek/sessizlik/stop bulunduğu için etkileşim kabulü yeniden açıldı.
+P0.6 kapanmadan bu faz tamamlandı sayılmaz ve P1'e geçilmez.
 
 - GStreamer `playbin3` ile yerel MP3/FLAC ve kuyruk geçişi.
 - Play/pause/seek/previous/next/volume ve single-instance dosya yönlendirmesi.
@@ -42,6 +43,23 @@ Kabul kapısı:
    sayısal RAM/startup bütçesi sürüm kapısı olarak dondurulmamalı.
 5. Gerçek suspend/resume ve oynatma sırasında fiziksel ses aygıtı kaybı elle
    doğrulanmalı; otomatik eksik-sink testi bu saha kapısının yerine geçmez.
+
+### P0.6 — Etkileşim düzeltme turu
+
+Öncelik sırası:
+
+1. Drag sırasında GStreamer'a seek yağdırmayan preview/commit modeli; playback
+   state ve gapless hazırlığıyla güvenli backend seek.
+2. MP3/FLAC üzerinde repeated click, drag, paused seek, near-EOS ve
+   about-to-finish seek regresyon testleri; gerçek PipeWire turu.
+3. Full/Reduced/Off modlarını görsel ve davranış olarak gerçekten ayırma.
+4. Previous/play/next grubunu volume'dan bağımsız optik merkeze alma.
+5. Primary accent'i kapakla uyumlu renk ailesine taşıyan Palette v2 ve sentetik
+   sıcak/soğuk/nötr cover screenshot matrisi.
+6. Tek örnek Wayland aktivasyonunun görünmeyen eski süreç senaryosunda sınanması.
+
+Ayrıntılı kök neden adayları, kabul matrisi ve komutlar
+`docs/CONTINUATION.md` içindedir.
 
 ## P1 — Yerel kütüphane alfası
 
