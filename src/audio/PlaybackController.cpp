@@ -61,7 +61,10 @@ PlaybackController::PlaybackController(QueueModel *queue, QObject *parent, const
         const QByteArray factoryName = audioSinkFactory.toUtf8();
         GstElement *sink = gst_element_factory_make(factoryName.constData(), "ro-music-audio-sink");
         if(sink == nullptr) {
+            gst_object_unref(m_playbin);
+            m_playbin = nullptr;
             setError(QStringLiteral("GStreamer ses çıkışı oluşturulamadı: %1").arg(audioSinkFactory));
+            return;
         } else {
             if(g_object_class_find_property(G_OBJECT_GET_CLASS(sink), "sync") != nullptr) {
                 g_object_set(sink, "sync", TRUE, nullptr);
@@ -221,6 +224,11 @@ void PlaybackController::play()
     if(m_playbin == nullptr || m_queue->count() == 0) {
         return;
     }
+    if(m_state == State::Error && m_queue->currentIndex() >= 0) {
+        updateCurrentTrack();
+        loadCurrent(true);
+        return;
+    }
     if(m_queue->currentIndex() < 0) {
         m_queue->setCurrentIndex(0);
         updateCurrentTrack();
@@ -373,6 +381,8 @@ void PlaybackController::handleMessage(GstMessage *message)
         GError *error = nullptr;
         gchar *debug = nullptr;
         gst_message_parse_error(message, &error, &debug);
+        m_gaplessQueued = false;
+        gst_element_set_state(m_playbin, GST_STATE_READY);
         setError(error != nullptr ? QString::fromUtf8(error->message) : QStringLiteral("Bilinmeyen GStreamer hatası"));
         g_clear_error(&error);
         g_free(debug);

@@ -44,8 +44,10 @@ qt_add_qml_module(ro-music
 )
 
 qt_add_shaders(ro-music ro-music-shaders
-    PREFIX "/org/roasd/RoMusic/shaders"
-    FILES shaders/wave.frag
+    PREFIX "/org/roasd/RoMusic"
+    FILES
+        shaders/wave.frag
+        shaders/wave.vert
 )
 
 target_include_directories(ro-music PRIVATE src)
@@ -128,3 +130,40 @@ target_compile_options(ro-music-playback-test PRIVATE
 )
 add_test(NAME ro-music-playback-test COMMAND ro-music-playback-test)
 set_tests_properties(ro-music-playback-test PROPERTIES TIMEOUT 15)
+
+qt_add_executable(ro-music-metadata-test
+    tests/MetadataReaderTest.cpp
+    src/library/Track.h
+    src/metadata/MetadataReader.cpp
+    src/metadata/MetadataReader.h
+    src/visual/PaletteExtractor.cpp
+    src/visual/PaletteExtractor.h
+)
+target_include_directories(ro-music-metadata-test PRIVATE src)
+target_link_libraries(ro-music-metadata-test PRIVATE
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Test
+    PkgConfig::GStreamer
+    TagLib::tag
+)
+target_compile_options(ro-music-metadata-test PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Werror=return-type>
+)
+add_test(NAME ro-music-metadata-test COMMAND ro-music-metadata-test)
+set_tests_properties(ro-music-metadata-test PROPERTIES TIMEOUT 15)
+
+function(add_ro_music_ui_smoke_test test_name scale animation_mode)
+    add_test(NAME ${test_name}
+        COMMAND ro-music --diagnostics-smoke --animation-mode ${animation_mode}
+    )
+    set_tests_properties(${test_name} PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_SCALE_FACTOR=${scale}"
+        PASS_REGULAR_EXPRESSION "\"status\":\"ok\""
+        TIMEOUT 10
+    )
+endfunction()
+
+add_ro_music_ui_smoke_test(ro-music-ui-scale-100 1 full)
+add_ro_music_ui_smoke_test(ro-music-ui-scale-150 1.5 reduced)
+add_ro_music_ui_smoke_test(ro-music-ui-scale-200 2 off)

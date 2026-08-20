@@ -3,32 +3,57 @@
 Tarih: 2026-08-20
 Ortam: Fedora 44 x86_64, Qt 6.11.1, GStreamer 1.28.6
 
-## Otomatik kanıt
+## P0.5 otomatik kanıt
 
 - Debug ve optimize Release configure/build: başarılı.
-- Debug ve Release CTest: palette, queue ve playback olmak üzere 3/3 başarılı.
+- Debug ve Release CTest: palette, queue, playback, metadata ve üç QML ölçek
+  smokeları olmak üzere 7/7 başarılı.
 - Playback testi çalışma anında FLAC ve MP3 üretir; TagLib ile okur; GStreamer ile
   oynatır; position, pause/play, iki parçalı gapless geçiş ve final stop durumunu
   doğrular.
-- `qmllint-qt6`: uyarısız.
+- Playback hata corpus'u bozuk dosyanın `Error` durumuna geçtiğini, ardından
+  geçerli FLAC ile kurtulabildiğini ve bulunmayan ses sink'inin güvenle
+  reddedildiğini doğrular.
+- Metadata corpus'u Unicode etiketleri, eksik etiket fallback'ini, bozuk medya ve
+  hatalı kapakları, 16 MiB üzeri kapağın reddini ve 2000x1000 kapağın 1600 piksel
+  sınırına küçültülüp XDG cache'e alınmasını doğrular.
+- QML smokeları yazılım renderer üzerinde 100%/tam, 150%/azaltılmış ve
+  200%/kapalı animasyon bileşimlerini doğrular.
+- `qmllint`: uyarısız.
 - `desktop-file-validate`: başarılı.
-- `appstreamcli validate --no-net`: başarılı.
+- `appstreamcli validate --no-net`: başarılı (`pedantic: 2`).
 - DESTDIR kurulumu: binary, desktop, metainfo ve SVG doğru konumlara kuruldu.
 - Bağlantı denetimi: eksik shared library yok.
-- Playback test harness ölçümü: 2,32 saniye, en yüksek RSS yaklaşık 172 MiB.
-  Bu sayı encoder/decoder test sürecini de içerir; üretim UI bütçesi değildir.
 - MPRIS servis introspection: root/player arayüzleri, metadata, transport, seek ve
   volume üyeleri görüldü.
-- Gerçek `pipewiresink` ile sessize alınmış FLAC/MP3 entegrasyon testi: 3/3
-  başarılı, 2,05 saniye.
+- Gerçek `pipewiresink` ile FLAC/MP3, hata kurtarma ve eksik-sink entegrasyon
+  testi: 5/5 başarılı, 3,02 saniye.
 - Güncel QML penceresi gerçek Plasma oturumunda açıldı; başlangıçta Qt/QML veya
   GStreamer kritik hatası üretmedi.
 
+## Yerel Release/GPU baz çizgisi
+
+Bu ölçüm tek bir Fedora 44 Plasma/Wayland oturumunda, 1,75 DPR ve Qt renderer API
+3 ile alındı. Donanım matrisi veya sürüm bütçesi değildir.
+
+- Kapaklı, tam animasyonlu ve ekran görüntüsüz tanı koşusu: ilk kare 338,63 ms;
+  P50 8,97 ms; P95 16,53 ms; P99 17,42 ms; RSS/peak RSS 300296 KiB.
+- 1,84 saniyelik örnek pencerede süreç CPU oranı %29,19. Bu kısa ölçüm başlangıç,
+  medya çözme ve animasyonu birlikte içerir; kararlı durum CPU değeri değildir.
+- GPU seek-wave shader durumu `Compiled`, shader günlüğü boş ve wave geometrisi
+  görünür. Kapaktan türetilen mor/turuncu palet, arka plan, kapak, dalga ve
+  kontroller Release ekran görüntüsünde elle doğrulandı.
+- Ekran görüntülü koşunun peak RSS değeri 332864 KiB oldu; `grabWindow()` tamponu
+  nedeniyle bu değer yalın RSS bütçesi olarak kullanılmamalı.
+
 ## Açık saha kapıları
 
-- Görsel kontrol: Plasma Wayland, 100/150/200% ölçek, reduced-motion.
-- Entegre GPU frame-time ve üretim süreci startup/RSS ölçümü.
-- Suspend/resume, ses aygıtı kaybı ve bozuk medya corpus'u.
+- En az bir ikinci GPU sınıfında gerçek 100/150/200% Plasma ölçek kontrolü.
+- Daha uzun kararlı durum CPU/RSS ölçümü ve temsilî donanım matrisi üzerinde
+  sürüm bütçesinin dondurulması.
+- Gerçek suspend/resume.
+- Oynatma sürerken fiziksel USB/Bluetooth/PipeWire ses aygıtı kaybı ve yeniden
+  bağlanması. Eksik sink ile başlangıç testi yalnız yazılım hata yolunu kapsar.
 
-Bu açık maddeler P0 kodunu engellemez; paketleme veya Ro-ASD image kabulünü
-engeller.
+Bu açık maddeler P0.5 kodunu engellemez; genel dağıtım veya Ro-ASD image kabulünü
+engeller. Project-Ro-ASD hazırlık dondurması kaldırılmadan entegrasyon yapılmaz.

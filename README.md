@@ -43,6 +43,21 @@ Run with a local track or open files from the UI:
 ./build/bin/ro-music /path/to/track.flac
 ```
 
+For a bounded UI/performance smoke run, use the diagnostic mode. It selects a
+silent fake audio sink, prints one JSON record and exits automatically:
+
+```bash
+./build-release/bin/ro-music --diagnostics-smoke \
+  --animation-mode full \
+  --diagnostics-screenshot /tmp/ro-music.png \
+  /path/to/track.flac
+```
+
+`--animation-mode` accepts `full`, `reduced` or `off`. The diagnostic record
+includes first-frame time, process CPU/RSS, frame-time percentiles, renderer,
+device-pixel ratio and seek-wave shader state. These measurements are local
+evidence, not portable performance guarantees.
+
 ## Project boundary
 
 Ro-Music is incubated independently. It does not yet modify or participate in

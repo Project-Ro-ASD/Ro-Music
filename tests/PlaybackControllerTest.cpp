@@ -2,6 +2,7 @@
 #include "audio/PlaybackController.h"
 #include "library/QueueModel.h"
 
+#include <QFile>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -17,6 +18,8 @@ class PlaybackControllerTest final : public QObject
 
 private slots:
     void playsPausesAndAdvancesQueue();
+    void reportsCorruptMediaAndRecovers();
+    void rejectsUnavailableAudioSink();
 
 private:
     static QString renderFixture(const QString &path, int frequency, const QString &encoder);
@@ -83,6 +86,46 @@ void PlaybackControllerTest::playsPausesAndAdvancesQueue()
     QTRY_COMPARE_WITH_TIMEOUT(queue.currentIndex(), 1, 3000);
     QTRY_COMPARE_WITH_TIMEOUT(player.state(), PlaybackController::State::Stopped, 3000);
     QVERIFY2(player.errorMessage().isEmpty(), qPrintable(player.errorMessage()));
+}
+
+void PlaybackControllerTest::reportsCorruptMediaAndRecovers()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString corruptPath = directory.filePath(QStringLiteral("corrupt.mp3"));
+    QFile corruptFile(corruptPath);
+    QVERIFY(corruptFile.open(QIODevice::WriteOnly));
+    QCOMPARE(corruptFile.write("this is not an audio stream"), 27);
+    corruptFile.close();
+
+    const QString validPath = renderFixture(directory.filePath(QStringLiteral("recovery.flac")),
+                                            523, QStringLiteral("flacenc"));
+    QVERIFY(!validPath.isEmpty());
+
+    QueueModel queue;
+    PlaybackController player(&queue, nullptr, QStringLiteral("fakesink"));
+    player.addFiles({QUrl::fromLocalFile(corruptPath)}, true);
+    QTRY_COMPARE_WITH_TIMEOUT(queue.count(), 1, 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(player.state(), PlaybackController::State::Error, 3000);
+    QVERIFY(!player.errorMessage().isEmpty());
+
+    player.addFiles({QUrl::fromLocalFile(validPath)}, true);
+    QTRY_COMPARE_WITH_TIMEOUT(queue.count(), 2, 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(queue.currentIndex(), 1, 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(player.state(), PlaybackController::State::Playing, 3000);
+    QVERIFY2(player.errorMessage().isEmpty(), qPrintable(player.errorMessage()));
+    QTRY_COMPARE_WITH_TIMEOUT(player.state(), PlaybackController::State::Stopped, 3000);
+}
+
+void PlaybackControllerTest::rejectsUnavailableAudioSink()
+{
+    QueueModel queue;
+    PlaybackController player(&queue, nullptr, QStringLiteral("ro-music-missing-sink"));
+
+    QCOMPARE(player.state(), PlaybackController::State::Error);
+    QVERIFY(player.errorMessage().contains(QStringLiteral("ro-music-missing-sink")));
+    player.play();
+    QCOMPARE(player.state(), PlaybackController::State::Error);
 }
 
 QTEST_GUILESS_MAIN(PlaybackControllerTest)

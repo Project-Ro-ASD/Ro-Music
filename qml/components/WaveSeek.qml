@@ -3,6 +3,7 @@ import QtQuick
 
 Item {
     id: root
+    objectName: "waveSeek"
 
     required property real progress
     required property real amplitude
@@ -20,14 +21,32 @@ Item {
     Accessible.name: qsTr("Parça konumu")
     Accessible.description: qsTr("Yüzde %1").arg(Math.round(progress * 100))
 
+    Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        height: 3
+        radius: 1.5
+        color: root.inactiveColor
+        Rectangle {
+            width: root.progress * parent.width
+            height: parent.height
+            radius: parent.radius
+            color: root.activeColor
+        }
+    }
+
     ShaderEffect {
+        objectName: "waveShaderEffect"
         anchors.fill: parent
+        visible: !root.reducedMotion
         property real progress: root.progress
         property real amplitude: root.reducedMotion ? 0 : root.amplitude
         property real phase: root.phase
         property real hoverAmount: root.hoverAmount
         property color activeColor: root.activeColor
         property color inactiveColor: root.inactiveColor
+        vertexShader: "qrc:/org/roasd/RoMusic/shaders/wave.vert.qsb"
         fragmentShader: "qrc:/org/roasd/RoMusic/shaders/wave.frag.qsb"
     }
 

@@ -13,6 +13,7 @@ Kirigami.ApplicationWindow {
     id: window
     required property var player
     required property var queueModel
+    property int initialAnimationMode: 0
     width: 1180
     height: 760
     minimumWidth: 900
@@ -40,6 +41,48 @@ Kirigami.ApplicationWindow {
         show()
         raise()
         requestActivate()
+    }
+
+    component SidebarButton: Button {
+        id: sidebarControl
+        Layout.fillWidth: true
+        implicitHeight: 44
+        leftPadding: 14
+        rightPadding: 14
+        background: Rectangle {
+            radius: 13
+            color: !sidebarControl.enabled ? Qt.rgba(1, 1, 1, 0.025)
+                                           : (sidebarControl.down ? Qt.rgba(window.accentColor.r, window.accentColor.g, window.accentColor.b, 0.24)
+                                                                  : (sidebarControl.hovered ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(1, 1, 1, 0.055)))
+            border.color: Qt.rgba(1, 1, 1, sidebarControl.activeFocus ? 0.34 : 0.08)
+        }
+        contentItem: Text {
+            text: sidebarControl.text
+            color: sidebarControl.enabled ? window.foregroundColor : Qt.rgba(1, 1, 1, 0.34)
+            font: sidebarControl.font
+            horizontalAlignment: Text.AlignLeft
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+        }
+    }
+
+    component TransportButton: RoundButton {
+        id: transportControl
+        implicitWidth: 48
+        implicitHeight: 48
+        background: Rectangle {
+            radius: width / 2
+            color: transportControl.down ? Qt.rgba(1, 1, 1, 0.20)
+                                         : (transportControl.hovered ? Qt.rgba(1, 1, 1, 0.13) : Qt.rgba(1, 1, 1, 0.075))
+            border.color: Qt.rgba(1, 1, 1, transportControl.activeFocus ? 0.45 : 0.10)
+        }
+        contentItem: Text {
+            text: transportControl.text
+            color: transportControl.enabled ? window.foregroundColor : Qt.rgba(1, 1, 1, 0.28)
+            font: transportControl.font
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
     }
 
     Behavior on backgroundColor { ColorAnimation { duration: window.transitionDuration } }
@@ -123,20 +166,17 @@ Kirigami.ApplicationWindow {
 
                 Item { Layout.preferredHeight: 14 }
 
-                Button {
-                    Layout.fillWidth: true
+                SidebarButton {
                     text: qsTr("Şimdi Çalıyor")
                     icon.name: "media-playback-start"
                     enabled: false
                 }
-                Button {
-                    Layout.fillWidth: true
+                SidebarButton {
                     text: qsTr("Dosya Aç")
                     icon.name: "document-open"
                     onClicked: fileDialog.open()
                 }
-                Button {
-                    Layout.fillWidth: true
+                SidebarButton {
                     text: qsTr("Kuyruk  ·  %1").arg(window.queueModel.count)
                     icon.name: "view-list-details"
                     onClicked: window.queueVisible = !window.queueVisible
@@ -162,7 +202,28 @@ Kirigami.ApplicationWindow {
                     id: animationMode
                     Layout.fillWidth: true
                     model: [qsTr("Tam animasyon"), qsTr("Azaltılmış"), qsTr("Kapalı")]
+                    currentIndex: window.initialAnimationMode
                     Accessible.name: qsTr("Animasyon modu")
+                    leftPadding: 12
+                    rightPadding: 32
+                    contentItem: Text {
+                        text: animationMode.displayText
+                        color: window.foregroundColor
+                        verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideRight
+                    }
+                    indicator: Text {
+                        x: animationMode.width - width - 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "⌄"
+                        color: window.mutedColor
+                        font.pixelSize: 16
+                    }
+                    background: Rectangle {
+                        radius: 12
+                        color: Qt.rgba(1, 1, 1, 0.06)
+                        border.color: Qt.rgba(1, 1, 1, animationMode.activeFocus ? 0.34 : 0.09)
+                    }
                 }
             }
         }
@@ -175,9 +236,9 @@ Kirigami.ApplicationWindow {
                 anchors.fill: parent
                 anchors.leftMargin: 54
                 anchors.rightMargin: window.queueVisible ? 380 : 54
-                anchors.topMargin: 30
-                anchors.bottomMargin: 34
-                spacing: 14
+                anchors.topMargin: 22
+                anchors.bottomMargin: 22
+                spacing: 10
 
                 RowLayout {
                     Layout.fillWidth: true
@@ -191,10 +252,19 @@ Kirigami.ApplicationWindow {
                     Item { Layout.fillWidth: true }
                     BusyIndicator { running: window.player.loadingFiles; visible: running; implicitWidth: 30; implicitHeight: 30 }
                     ToolButton {
+                        id: fullScreenButton
                         text: "⛶"
                         font.pixelSize: 20
                         Accessible.name: qsTr("Tam ekran")
                         onClicked: window.visibility === Window.FullScreen ? window.showNormal() : window.showFullScreen()
+                        background: Rectangle { color: "transparent" }
+                        contentItem: Text {
+                            text: fullScreenButton.text
+                            color: window.foregroundColor
+                            font: fullScreenButton.font
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
                     }
                 }
 
@@ -202,7 +272,7 @@ Kirigami.ApplicationWindow {
 
                 Rectangle {
                     Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredWidth: Math.min(390, window.height * 0.48)
+                    Layout.preferredWidth: Math.min(330, Math.max(220, window.height * 0.38))
                     Layout.preferredHeight: width
                     radius: 34
                     color: Qt.rgba(1, 1, 1, 0.055)
@@ -231,7 +301,7 @@ Kirigami.ApplicationWindow {
                     Layout.fillWidth: true
                     text: window.player.title
                     color: window.foregroundColor
-                    font.pixelSize: 28
+                    font.pixelSize: 26
                     font.bold: true
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
@@ -247,7 +317,7 @@ Kirigami.ApplicationWindow {
 
                 WaveSeek {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 72
+                    Layout.preferredHeight: 58
                     progress: window.player.progress
                     amplitude: window.player.amplitude
                     playing: window.player.playbackStatus === "Playing"
@@ -267,7 +337,7 @@ Kirigami.ApplicationWindow {
                 RowLayout {
                     Layout.alignment: Qt.AlignHCenter
                     spacing: 18
-                    RoundButton {
+                    TransportButton {
                         text: "⏮"
                         font.pixelSize: 21
                         enabled: window.queueModel.currentIndex > 0 || window.player.positionMs > 4000
@@ -276,7 +346,7 @@ Kirigami.ApplicationWindow {
                     }
                     RoundButton {
                         id: playPauseButton
-                        Layout.preferredWidth: 68; Layout.preferredHeight: 68
+                        Layout.preferredWidth: 60; Layout.preferredHeight: 60
                         text: window.player.playbackStatus === "Playing" ? "Ⅱ" : "▶"
                         font.pixelSize: 27
                         Accessible.name: window.player.playbackStatus === "Playing" ? qsTr("Duraklat") : qsTr("Oynat")
@@ -290,7 +360,7 @@ Kirigami.ApplicationWindow {
                         }
                         onClicked: window.player.playPause()
                     }
-                    RoundButton {
+                    TransportButton {
                         text: "⏭"
                         font.pixelSize: 21
                         enabled: window.queueModel.currentIndex + 1 < window.queueModel.count
@@ -298,10 +368,35 @@ Kirigami.ApplicationWindow {
                         onClicked: window.player.next()
                     }
                     Slider {
+                        id: volumeSlider
                         Layout.preferredWidth: 120
                         from: 0; to: 1; value: window.player.volume
                         Accessible.name: qsTr("Ses")
                         onMoved: window.player.volume = value
+                        background: Rectangle {
+                            x: volumeSlider.leftPadding
+                            y: volumeSlider.topPadding + volumeSlider.availableHeight / 2 - height / 2
+                            width: volumeSlider.availableWidth
+                            height: 4
+                            radius: 2
+                            color: Qt.rgba(1, 1, 1, 0.18)
+                            Rectangle {
+                                width: volumeSlider.visualPosition * parent.width
+                                height: parent.height
+                                radius: parent.radius
+                                color: window.accentColor
+                            }
+                        }
+                        handle: Rectangle {
+                            x: volumeSlider.leftPadding + volumeSlider.visualPosition * (volumeSlider.availableWidth - width)
+                            y: volumeSlider.topPadding + volumeSlider.availableHeight / 2 - height / 2
+                            implicitWidth: 16
+                            implicitHeight: 16
+                            radius: 8
+                            color: window.foregroundColor
+                            border.color: window.accentColor
+                            border.width: 2
+                        }
                     }
                 }
 

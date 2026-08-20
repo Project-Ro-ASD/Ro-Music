@@ -17,8 +17,8 @@ D-Bus, masaüstü ve ayar yollarını kıracağı için migration gerektirir.
 
 ## P0 — Teknik oynatıcı prototipi
 
-Durum: kod ve otomatik kabul testleri tamamlandı; fiziksel donanım matrisi sürüm
-kapısı olarak açık.
+Durum: kod, P0.5 hata corpus'u ve otomatik kabul testleri tamamlandı; fiziksel
+donanım matrisi sürüm kapısı olarak açık.
 
 - GStreamer `playbin3` ile yerel MP3/FLAC ve kuyruk geçişi.
 - Play/pause/seek/previous/next/volume ve single-instance dosya yönlendirmesi.
@@ -28,6 +28,9 @@ kapısı olarak açık.
 - Tam/azaltılmış/kapalı animasyon seçenekleri ve klavye erişimi.
 - MPRIS2 taşıma, metadata, artwork, seek ve volume sözleşmesi.
 - Birim testleri ile gerçek FLAC/MP3 üretme, decode etme ve gapless kuyruk testi.
+- Unicode/eksik metadata, bozuk medya, hatalı/büyük kapak ve oynatma hatasından
+  kurtulma corpus'u.
+- 100/150/200% yazılım-render ölçek smokeları ve gerçek Plasma/GPU tanı ölçümü.
 
 Kabul kapısı:
 
@@ -35,7 +38,10 @@ Kabul kapısı:
 2. `qmllint`, desktop-file ve AppStream doğrulamaları hatasız olmalı.
 3. Fedora 44 Plasma/Wayland oturumunda pencere, PipeWire ve MPRIS elle sınanmalı.
 4. En az Intel/AMD entegre GPU ve bir HiDPI ölçekte görsel/performance kanıtı
-   alınmalı. Sayısal RAM/startup bütçesi bu ölçümden sonra dondurulmalı.
+   alınmalı. İlk yerel baz çizgi alındı; birden fazla donanım örneği görülmeden
+   sayısal RAM/startup bütçesi sürüm kapısı olarak dondurulmamalı.
+5. Gerçek suspend/resume ve oynatma sırasında fiziksel ses aygıtı kaybı elle
+   doğrulanmalı; otomatik eksik-sink testi bu saha kapısının yerine geçmez.
 
 ## P1 — Yerel kütüphane alfası
 
@@ -75,6 +81,6 @@ kaldırılmadan bu faz uygulanmaz.
   profilli `Coming Soon` durumu gösterir.
 - RPM spec, CI ve uzak Git deposu P0 kodundan ayrıdır; Ro-ASD entegrasyon kararıyla
   birlikte ele alınacaktır.
-- Sayısal RAM, startup ve frame-time hedefleri ilk donanım ölçümünden sonra
-  sabitlenecektir.
+- Sayısal RAM, startup ve frame-time hedefleri tek makine ölçümüne göre değil,
+  temsilî donanım matrisinden sonra sabitlenecektir.
 - DSD/DoP, bit-perfect iddiası ve gelişmiş EQ kanıt olmadan desteklenmiş sayılmaz.
