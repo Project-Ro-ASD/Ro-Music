@@ -38,8 +38,11 @@ public:
     void setCurrentIndex(int index);
 
     void appendTracks(QVector<Track> tracks);
+    bool removeTrack(int index);
+    bool moveTrack(int from, int to);
     void clear();
     const Track *trackAt(int index) const;
+    const QVector<Track> &tracks() const;
 
 signals:
     void countChanged();

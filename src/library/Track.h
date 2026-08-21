@@ -3,6 +3,7 @@
 
 #include <QMetaType>
 #include <QString>
+#include <QStringList>
 #include <QUrl>
 #include <QVariantMap>
 
@@ -18,6 +19,11 @@ struct Track
     qint64 durationUs = 0;
     QUrl coverUrl;
     QVariantMap palette;
+    QString genre;
+    qint64 mediaFileId = -1;
+    QStringList artists;
+    QString albumArtist;
+    QStringList genres;
 };
 
 } // namespace RoMusic

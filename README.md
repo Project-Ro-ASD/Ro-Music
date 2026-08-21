@@ -7,14 +7,18 @@ are built.
 
 The durable development handoff, current blockers and exact next steps are in
 [`docs/CONTINUATION.md`](docs/CONTINUATION.md). Read it before continuing work;
-the P0 interaction gate is currently reopened by real-user seek findings.
+the P0.6 implementation is automated-test and PipeWire green. The same user has
+accepted the seek, animation, transport, palette and circular play-button fixes.
+P1 local-library implementation is complete at automated-test level and awaits
+the real-user acceptance tour recorded in [`docs/P1-VERIFICATION.md`](docs/P1-VERIFICATION.md).
 
 ## Current prototype
 
 - C++20, Qt 6, Qt Quick/QML and Kirigami
 - GStreamer `playbin3` playback for local files
-- queue, play/pause, next/previous, seeking and volume
+- persistent/editable queue, play/pause, next/previous, seeking and volume
 - read-only TagLib metadata and embedded/sidecar artwork
+- SQLite/WAL local library, incremental folder scan, search, favorites and playlists
 - cover-derived dynamic palette and audio-reactive seek wave
 - MPRIS2 and single-instance D-Bus integration
 - no network access and no writes to music files

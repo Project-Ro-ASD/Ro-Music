@@ -10,9 +10,14 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Concurrent DBus Gui Qml Quick QuickControls2 ShaderTools Test)
 find_package(KF6DBusAddons REQUIRED)
 find_package(KF6Kirigami REQUIRED)
+find_package(SQLite3 REQUIRED)
 find_package(TagLib REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GStreamer REQUIRED IMPORTED_TARGET gstreamer-1.0)
+
+if(NOT TARGET SQLite3::SQLite3)
+    add_library(SQLite3::SQLite3 ALIAS SQLite::SQLite3)
+endif()
 
 qt_standard_project_setup(REQUIRES 6.8)
 
@@ -21,6 +26,16 @@ set(RO_MUSIC_CORE_SOURCES
     src/audio/PlaybackController.h
     src/integrations/MprisService.cpp
     src/integrations/MprisService.h
+    src/library/LibraryDatabase.cpp
+    src/library/LibraryDatabase.h
+    src/library/LibraryController.cpp
+    src/library/LibraryController.h
+    src/library/LibraryModel.cpp
+    src/library/LibraryModel.h
+    src/library/LibraryRepository.cpp
+    src/library/LibraryRepository.h
+    src/library/LibraryScanner.cpp
+    src/library/LibraryScanner.h
     src/library/QueueModel.cpp
     src/library/QueueModel.h
     src/library/Track.h
@@ -62,6 +77,7 @@ target_link_libraries(ro-music PRIVATE
     KF6::DBusAddons
     KF6Kirigami
     PkgConfig::GStreamer
+    SQLite3::SQLite3
     TagLib::tag
 )
 target_compile_options(ro-music PRIVATE
@@ -104,6 +120,132 @@ target_compile_options(ro-music-queue-test PRIVATE
 )
 add_test(NAME ro-music-queue-test COMMAND ro-music-queue-test)
 
+qt_add_executable(ro-music-library-database-test
+    tests/LibraryDatabaseTest.cpp
+    src/library/LibraryDatabase.cpp
+    src/library/LibraryDatabase.h
+)
+target_include_directories(ro-music-library-database-test PRIVATE src)
+target_link_libraries(ro-music-library-database-test PRIVATE
+    Qt6::Core
+    Qt6::Test
+    SQLite3::SQLite3
+)
+target_compile_options(ro-music-library-database-test PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Werror=return-type>
+)
+add_test(NAME ro-music-library-database-test COMMAND ro-music-library-database-test)
+
+qt_add_executable(ro-music-library-repository-test
+    tests/LibraryRepositoryTest.cpp
+    src/library/LibraryDatabase.cpp
+    src/library/LibraryDatabase.h
+    src/library/LibraryRepository.cpp
+    src/library/LibraryRepository.h
+    src/library/Track.h
+)
+target_include_directories(ro-music-library-repository-test PRIVATE src)
+target_link_libraries(ro-music-library-repository-test PRIVATE
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Test
+    SQLite3::SQLite3
+)
+target_compile_options(ro-music-library-repository-test PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Werror=return-type>
+)
+add_test(NAME ro-music-library-repository-test COMMAND ro-music-library-repository-test)
+
+qt_add_executable(ro-music-library-scanner-test
+    tests/LibraryScannerTest.cpp
+    src/library/LibraryDatabase.cpp
+    src/library/LibraryDatabase.h
+    src/library/LibraryRepository.cpp
+    src/library/LibraryRepository.h
+    src/library/LibraryScanner.cpp
+    src/library/LibraryScanner.h
+    src/library/Track.h
+    src/metadata/MetadataReader.cpp
+    src/metadata/MetadataReader.h
+    src/visual/PaletteExtractor.cpp
+    src/visual/PaletteExtractor.h
+)
+target_include_directories(ro-music-library-scanner-test PRIVATE src)
+target_link_libraries(ro-music-library-scanner-test PRIVATE
+    Qt6::Concurrent
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Test
+    SQLite3::SQLite3
+    TagLib::tag
+)
+target_compile_options(ro-music-library-scanner-test PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Werror=return-type>
+)
+add_test(NAME ro-music-library-scanner-test COMMAND ro-music-library-scanner-test)
+set_tests_properties(ro-music-library-scanner-test PROPERTIES TIMEOUT 15)
+
+qt_add_executable(ro-music-library-controller-test
+    tests/LibraryControllerTest.cpp
+    src/audio/PlaybackController.cpp
+    src/audio/PlaybackController.h
+    src/library/LibraryController.cpp
+    src/library/LibraryController.h
+    src/library/LibraryDatabase.cpp
+    src/library/LibraryDatabase.h
+    src/library/LibraryModel.cpp
+    src/library/LibraryModel.h
+    src/library/LibraryRepository.cpp
+    src/library/LibraryRepository.h
+    src/library/LibraryScanner.cpp
+    src/library/LibraryScanner.h
+    src/library/QueueModel.cpp
+    src/library/QueueModel.h
+    src/library/Track.h
+    src/metadata/MetadataReader.cpp
+    src/metadata/MetadataReader.h
+    src/visual/PaletteExtractor.cpp
+    src/visual/PaletteExtractor.h
+)
+target_include_directories(ro-music-library-controller-test PRIVATE src)
+target_link_libraries(ro-music-library-controller-test PRIVATE
+    Qt6::Concurrent
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Test
+    PkgConfig::GStreamer
+    SQLite3::SQLite3
+    TagLib::tag
+)
+target_compile_options(ro-music-library-controller-test PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Werror=return-type>
+)
+add_test(NAME ro-music-library-controller-test COMMAND ro-music-library-controller-test)
+set_tests_properties(ro-music-library-controller-test PROPERTIES TIMEOUT 15)
+
+qt_add_executable(ro-music-library-scale-test
+    tests/LibraryScaleTest.cpp
+    src/library/LibraryDatabase.cpp
+    src/library/LibraryDatabase.h
+    src/library/LibraryRepository.cpp
+    src/library/LibraryRepository.h
+    src/library/LibraryModel.cpp
+    src/library/LibraryModel.h
+    src/library/Track.h
+)
+target_include_directories(ro-music-library-scale-test PRIVATE src)
+target_link_libraries(ro-music-library-scale-test PRIVATE
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Test
+    SQLite3::SQLite3
+)
+target_compile_options(ro-music-library-scale-test PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Werror=return-type>
+)
+add_test(NAME ro-music-library-scale-test COMMAND ro-music-library-scale-test)
+set_tests_properties(ro-music-library-scale-test PROPERTIES TIMEOUT 45)
+
 qt_add_executable(ro-music-playback-test
     tests/PlaybackControllerTest.cpp
     src/audio/PlaybackController.cpp
@@ -129,7 +271,7 @@ target_compile_options(ro-music-playback-test PRIVATE
     $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Werror=return-type>
 )
 add_test(NAME ro-music-playback-test COMMAND ro-music-playback-test)
-set_tests_properties(ro-music-playback-test PROPERTIES TIMEOUT 15)
+set_tests_properties(ro-music-playback-test PROPERTIES TIMEOUT 45)
 
 qt_add_executable(ro-music-metadata-test
     tests/MetadataReaderTest.cpp
@@ -157,9 +299,16 @@ function(add_ro_music_ui_smoke_test test_name scale animation_mode)
     add_test(NAME ${test_name}
         COMMAND ro-music --diagnostics-smoke --animation-mode ${animation_mode}
     )
+    if(animation_mode STREQUAL "full")
+        set(expected_contract "full-shader-true-continuous-true-centered-true-playcircle-true")
+    elseif(animation_mode STREQUAL "reduced")
+        set(expected_contract "reduced-shader-true-continuous-false-centered-true-playcircle-true")
+    else()
+        set(expected_contract "off-shader-false-continuous-false-centered-true-playcircle-true")
+    endif()
     set_tests_properties(${test_name} PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_SCALE_FACTOR=${scale}"
-        PASS_REGULAR_EXPRESSION "\"status\":\"ok\""
+        PASS_REGULAR_EXPRESSION "\"uiContract\":\"${expected_contract}\""
         TIMEOUT 10
     )
 endfunction()
@@ -167,3 +316,12 @@ endfunction()
 add_ro_music_ui_smoke_test(ro-music-ui-scale-100 1 full)
 add_ro_music_ui_smoke_test(ro-music-ui-scale-150 1.5 reduced)
 add_ro_music_ui_smoke_test(ro-music-ui-scale-200 2 off)
+
+add_test(NAME ro-music-ui-library
+    COMMAND ro-music --diagnostics-smoke --diagnostics-page library --animation-mode off
+)
+set_tests_properties(ro-music-ui-library PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
+    PASS_REGULAR_EXPRESSION "\"libraryPageVisible\":true"
+    TIMEOUT 10
+)

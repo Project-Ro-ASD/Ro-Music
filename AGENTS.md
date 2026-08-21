@@ -16,9 +16,10 @@ izlemeyin veya paketlemeyin.
   depolarında açık onay olmadan değişiklik yapmayın.
 - Bir özelliği tamamlandı saymadan önce ilgili otomatik testleri, QML denetimini
   ve gerekiyorsa gerçek Plasma/PipeWire doğrulamasını çalıştırın.
-- 2026-08-21 gerçek kullanıcı testindeki seek kararsızlığı kapanmadan P0/P0.5'i
-  tamamlandı saymayın ve P1 kütüphane uygulamasına başlamayın. Sıradaki iş
-  `docs/CONTINUATION.md` içindeki P0.6 etkileşim düzeltme turudur.
+- 2026-08-21 gerçek kullanıcı testindeki seek kararsızlığı P0.6 ile kapandı ve
+  kullanıcı görsel/etkileşim düzeltmelerini kabul etti. P1 uygulaması otomatik
+  test düzeyinde tamamlandı; `docs/P1-VERIFICATION.md` içindeki gerçek kullanıcı
+  kabul turu bitmeden P1 ürün kapısını kapatmayın veya P2'ye geçmeyin.
 - Full/Reduced/Off animasyonları davranış olarak ayrılmalı; transport optik
   merkezi ve palette uyumu gerçek ekran görüntüsü/kullanıcı kontrolüyle
   doğrulanmalıdır.

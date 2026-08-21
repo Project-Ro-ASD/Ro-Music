@@ -15,14 +15,27 @@ private slots:
     void appendsAndExposesTracks();
     void movesCurrentMarker();
     void clearsQueue();
+    void removesAndReordersTracks();
 };
 
 static QVector<Track> sampleTracks()
 {
-    return {
-        {QStringLiteral("one"), QUrl::fromLocalFile(QStringLiteral("/tmp/one.flac")), QStringLiteral("One"), QStringLiteral("Artist A"), QStringLiteral("Album"), 2'000'000, {}, {}},
-        {QStringLiteral("two"), QUrl::fromLocalFile(QStringLiteral("/tmp/two.mp3")), QStringLiteral("Two"), QStringLiteral("Artist B"), QStringLiteral("Album"), 3'500'000, {}, {}},
-    };
+    Track one;
+    one.id = QStringLiteral("one");
+    one.url = QUrl::fromLocalFile(QStringLiteral("/tmp/one.flac"));
+    one.title = QStringLiteral("One");
+    one.artist = QStringLiteral("Artist A");
+    one.album = QStringLiteral("Album");
+    one.durationUs = 2'000'000;
+
+    Track two;
+    two.id = QStringLiteral("two");
+    two.url = QUrl::fromLocalFile(QStringLiteral("/tmp/two.mp3"));
+    two.title = QStringLiteral("Two");
+    two.artist = QStringLiteral("Artist B");
+    two.album = QStringLiteral("Album");
+    two.durationUs = 3'500'000;
+    return {one, two};
 }
 
 void QueueModelTest::appendsAndExposesTracks()
@@ -64,6 +77,23 @@ void QueueModelTest::clearsQueue()
     QCOMPARE(model.count(), 0);
     QCOMPARE(model.currentIndex(), -1);
     QVERIFY(model.trackAt(0) == nullptr);
+}
+
+void QueueModelTest::removesAndReordersTracks()
+{
+    QueueModel model;
+    model.appendTracks(sampleTracks());
+    model.setCurrentIndex(1);
+
+    QVERIFY(model.moveTrack(1, 0));
+    QCOMPARE(model.currentIndex(), 0);
+    QCOMPARE(model.data(model.index(0), QueueModel::TitleRole).toString(), QStringLiteral("Two"));
+
+    QVERIFY(model.removeTrack(0));
+    QCOMPARE(model.count(), 1);
+    QCOMPARE(model.currentIndex(), 0);
+    QCOMPARE(model.data(model.index(0), QueueModel::TitleRole).toString(), QStringLiteral("One"));
+    QVERIFY(!model.removeTrack(5));
 }
 
 QTEST_GUILESS_MAIN(QueueModelTest)

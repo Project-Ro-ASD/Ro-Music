@@ -87,16 +87,25 @@ QVariantMap makePalette(const QColor &dominant, const Oklch &source)
     const Oklch backgroundColor{std::clamp(source.l * 0.28, 0.10, 0.19),
                                 std::clamp(source.c * 0.45, 0.025, 0.09),
                                 source.h};
-    Oklch accentColor{0.72, std::clamp(source.c + 0.075, 0.12, 0.22), std::fmod(source.h + 160.0, 360.0)};
+    const bool neutralSource = source.c < 0.045;
+    Oklch accentColor{0.74, neutralSource ? 0.025 : std::clamp(source.c + 0.045, 0.10, 0.20), source.h};
+    Oklch complementaryColor{0.74, neutralSource ? 0.035 : std::clamp(source.c + 0.025, 0.08, 0.17),
+                             std::fmod(source.h + 160.0, 360.0)};
 
     QColor background = fromOklch(backgroundColor);
     QColor accent = fromOklch(accentColor);
+    QColor complementaryAccent = fromOklch(complementaryColor);
     const QColor foreground = QColor("#f8f8fb");
 
     for(int attempt = 0; attempt < 5 && PaletteExtractor::contrastRatio(accent, background) < 3.2; ++attempt) {
         accentColor.l = std::min(0.88, accentColor.l + 0.04);
         accentColor.c = std::max(0.10, accentColor.c - 0.01);
         accent = fromOklch(accentColor);
+    }
+    for(int attempt = 0; attempt < 5 && PaletteExtractor::contrastRatio(complementaryAccent, background) < 3.2; ++attempt) {
+        complementaryColor.l = std::min(0.88, complementaryColor.l + 0.04);
+        complementaryColor.c = std::max(0.06, complementaryColor.c - 0.01);
+        complementaryAccent = fromOklch(complementaryColor);
     }
 
     return {
@@ -105,7 +114,7 @@ QVariantMap makePalette(const QColor &dominant, const Oklch &source)
         {QStringLiteral("mutedForeground"), QColor("#b9bac5")},
         {QStringLiteral("dominant"), dominant},
         {QStringLiteral("accent"), accent},
-        {QStringLiteral("complementaryAccent"), accent.lighter(118)},
+        {QStringLiteral("complementaryAccent"), complementaryAccent},
     };
 }
 

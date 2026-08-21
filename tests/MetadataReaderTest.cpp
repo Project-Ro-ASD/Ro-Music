@@ -11,6 +11,7 @@
 #include <gst/gst.h>
 #include <taglib/fileref.h>
 #include <taglib/tag.h>
+#include <taglib/tpropertymap.h>
 #include <taglib/tstring.h>
 
 #include <algorithm>
@@ -83,12 +84,28 @@ void MetadataReaderTest::readsUnicodeTags()
     file.tag()->setTitle(TagLib::String("Gökyüzü 日本語", TagLib::String::UTF8));
     file.tag()->setArtist(TagLib::String("Björk & 東京", TagLib::String::UTF8));
     file.tag()->setAlbum(TagLib::String("İstanbul", TagLib::String::UTF8));
+    TagLib::PropertyMap properties = file.properties();
+    TagLib::StringList artists;
+    artists.append(TagLib::String("Björk", TagLib::String::UTF8));
+    artists.append(TagLib::String("東京", TagLib::String::UTF8));
+    properties.replace(TagLib::String("ARTIST"), artists);
+    properties.replace(TagLib::String("ALBUMARTIST"),
+                       TagLib::StringList(TagLib::String("Björk", TagLib::String::UTF8)));
+    TagLib::StringList genres;
+    genres.append(TagLib::String("Alternatif Rock", TagLib::String::UTF8));
+    genres.append(TagLib::String("Elektronik", TagLib::String::UTF8));
+    properties.replace(TagLib::String("GENRE"), genres);
+    file.setProperties(properties);
     QVERIFY(file.save());
 
     const Track track = MetadataReader::read(QUrl::fromLocalFile(path));
     QCOMPARE(track.title, QStringLiteral("Gökyüzü 日本語"));
-    QCOMPARE(track.artist, QStringLiteral("Björk & 東京"));
+    QCOMPARE(track.artist, QStringLiteral("Björk, 東京"));
+    QCOMPARE(track.artists, QStringList({QStringLiteral("Björk"), QStringLiteral("東京")}));
+    QCOMPARE(track.albumArtist, QStringLiteral("Björk"));
     QCOMPARE(track.album, QStringLiteral("İstanbul"));
+    QCOMPARE(track.genre, QStringLiteral("Alternatif Rock, Elektronik"));
+    QCOMPARE(track.genres, QStringList({QStringLiteral("Alternatif Rock"), QStringLiteral("Elektronik")}));
     QVERIFY(track.durationUs > 0);
 }
 

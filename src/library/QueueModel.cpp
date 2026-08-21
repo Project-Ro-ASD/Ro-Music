@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "QueueModel.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace RoMusic {
@@ -100,6 +101,58 @@ void QueueModel::appendTracks(QVector<Track> tracks)
     emit countChanged();
 }
 
+bool QueueModel::removeTrack(int index)
+{
+    if(index < 0 || index >= m_tracks.size()) {
+        return false;
+    }
+    const int previousCurrent = m_currentIndex;
+    beginRemoveRows({}, index, index);
+    m_tracks.removeAt(index);
+    if(m_tracks.isEmpty()) {
+        m_currentIndex = -1;
+    } else if(index < previousCurrent) {
+        m_currentIndex = previousCurrent - 1;
+    } else if(index == previousCurrent) {
+        m_currentIndex = std::min(previousCurrent, static_cast<int>(m_tracks.size()) - 1);
+    }
+    endRemoveRows();
+    emit countChanged();
+    if(m_currentIndex != previousCurrent || index == previousCurrent) {
+        emit currentIndexChanged();
+        if(m_currentIndex >= 0) {
+            emit dataChanged(this->index(m_currentIndex), this->index(m_currentIndex), {IsCurrentRole});
+        }
+    }
+    return true;
+}
+
+bool QueueModel::moveTrack(int from, int to)
+{
+    if(from < 0 || from >= m_tracks.size() || to < 0 || to >= m_tracks.size() || from == to) {
+        return false;
+    }
+    const int previousCurrent = m_currentIndex;
+    const int destination = to > from ? to + 1 : to;
+    if(!beginMoveRows({}, from, from, {}, destination)) {
+        return false;
+    }
+    m_tracks.move(from, to);
+    if(previousCurrent == from) {
+        m_currentIndex = to;
+    } else if(from < previousCurrent && previousCurrent <= to) {
+        --m_currentIndex;
+    } else if(to <= previousCurrent && previousCurrent < from) {
+        ++m_currentIndex;
+    }
+    endMoveRows();
+    if(m_currentIndex != previousCurrent) {
+        emit currentIndexChanged();
+    }
+    emit dataChanged(index(std::min(from, to)), index(std::max(from, to)), {IsCurrentRole});
+    return true;
+}
+
 void QueueModel::clear()
 {
     if(m_tracks.isEmpty()) {
@@ -116,6 +169,11 @@ void QueueModel::clear()
 const Track *QueueModel::trackAt(int index) const
 {
     return index >= 0 && index < m_tracks.size() ? &m_tracks.at(index) : nullptr;
+}
+
+const QVector<Track> &QueueModel::tracks() const
+{
+    return m_tracks;
 }
 
 } // namespace RoMusic

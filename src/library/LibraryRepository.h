@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "library/Track.h"
+
+#include <QStringList>
+#include <QVector>
+
+namespace RoMusic {
+
+class LibraryDatabase;
+
+struct LibraryRootRecord
+{
+    qint64 id = -1;
+    QString path;
+    bool enabled = true;
+    qint64 scanGeneration = 0;
+};
+
+struct LibraryTrackRecord
+{
+    qint64 recordingId = -1;
+    qint64 mediaFileId = -1;
+    qint64 libraryRootId = -1;
+    Track track;
+    bool favorite = false;
+    int playCount = 0;
+    qint64 lastPlayedAt = 0;
+};
+
+struct PlaylistRecord
+{
+    qint64 id = -1;
+    QString name;
+    int trackCount = 0;
+};
+
+struct SavedQueue
+{
+    QVector<LibraryTrackRecord> tracks;
+    int currentIndex = -1;
+    qint64 positionMs = 0;
+    double volume = 1.0;
+};
+
+class LibraryRepository final
+{
+public:
+    explicit LibraryRepository(LibraryDatabase &database);
+
+    QString lastError() const;
+
+    qint64 addLibraryRoot(const QString &path);
+    bool setLibraryRootEnabled(qint64 rootId, bool enabled);
+    QVector<LibraryRootRecord> libraryRoots();
+
+    bool addExclusion(qint64 rootId, const QString &path);
+    bool removeExclusion(qint64 rootId, const QString &path);
+    QStringList exclusions(qint64 rootId);
+
+    qint64 beginScan(qint64 rootId);
+    bool fileNeedsScan(qint64 rootId, const QString &path, qint64 sizeBytes, qint64 modifiedMs);
+    bool markFileSeen(qint64 rootId, const QString &path, qint64 scanGeneration);
+    qint64 upsertScannedTrack(qint64 rootId, const Track &track, qint64 sizeBytes,
+                              qint64 modifiedMs, qint64 scanGeneration);
+    bool finishScan(qint64 rootId, qint64 scanGeneration);
+
+    QVector<LibraryTrackRecord> tracks(const QString &search = {}, bool favoritesOnly = false,
+                                       int limit = 0, const QString &sortMode = {});
+    bool setFavorite(qint64 recordingId, bool favorite);
+    bool markPlayed(qint64 recordingId, qint64 playedAt = 0);
+
+    qint64 createPlaylist(const QString &name);
+    bool deletePlaylist(qint64 playlistId);
+    QVector<PlaylistRecord> playlists();
+    bool addToPlaylist(qint64 playlistId, qint64 recordingId);
+    bool removeFromPlaylist(qint64 playlistId, int position);
+    QVector<LibraryTrackRecord> playlistTracks(qint64 playlistId);
+
+    bool saveQueue(const QVector<Track> &tracks, int currentIndex,
+                   qint64 positionMs, double volume);
+    SavedQueue loadQueue();
+
+private:
+    QString normalizedPath(const QString &path) const;
+    bool beginTransaction();
+    bool commitTransaction();
+    void rollbackTransaction();
+    void setDatabaseError(const QString &context);
+
+    LibraryDatabase &m_database;
+    QString m_lastError;
+};
+
+} // namespace RoMusic

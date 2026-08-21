@@ -4,6 +4,7 @@
 #include "library/QueueModel.h"
 
 #include <QObject>
+#include <QElapsedTimer>
 #include <QMutex>
 #include <QTimer>
 #include <QUrl>
@@ -34,6 +35,9 @@ class PlaybackController final : public QObject
     Q_PROPERTY(double amplitude READ amplitude NOTIFY amplitudeChanged)
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorMessageChanged)
     Q_PROPERTY(bool loadingFiles READ loadingFiles NOTIFY loadingFilesChanged)
+    Q_PROPERTY(bool seekInProgress READ seekInProgress NOTIFY seekInProgressChanged)
+    Q_PROPERTY(QString seekErrorMessage READ seekErrorMessage NOTIFY seekErrorMessageChanged)
+    Q_PROPERTY(bool gaplessPending READ gaplessPending NOTIFY gaplessPendingChanged)
 
 public:
     enum class State {
@@ -64,6 +68,9 @@ public:
     double amplitude() const;
     QString errorMessage() const;
     bool loadingFiles() const;
+    bool seekInProgress() const;
+    QString seekErrorMessage() const;
+    bool gaplessPending() const;
     QString currentTrackId() const;
     QUrl currentUrl() const;
     QueueModel *queue() const;
@@ -76,9 +83,13 @@ public:
     Q_INVOKABLE void next();
     Q_INVOKABLE void previous();
     Q_INVOKABLE void playIndex(int index);
-    Q_INVOKABLE void seekMs(qint64 milliseconds);
-    Q_INVOKABLE void seekFraction(double fraction);
+    Q_INVOKABLE void removeQueueIndex(int index);
+    Q_INVOKABLE void moveQueueIndex(int from, int to);
+    Q_INVOKABLE void clearQueue();
+    Q_INVOKABLE bool seekMs(qint64 milliseconds);
+    Q_INVOKABLE bool seekFraction(double fraction);
     Q_INVOKABLE void openUri(const QUrl &url);
+    void restoreQueue(QVector<Track> tracks, int currentIndex, qint64 positionMs, double volume);
 
 signals:
     void stateChanged();
@@ -89,7 +100,11 @@ signals:
     void amplitudeChanged();
     void errorMessageChanged();
     void loadingFilesChanged();
+    void seekInProgressChanged();
+    void seekErrorMessageChanged();
+    void gaplessPendingChanged(bool pending);
     void seeked(qint64 positionUs);
+    void seekFinished(qint64 requestedMs, qint64 actualMs, bool success);
     void raiseRequested();
 
 private:
@@ -100,8 +115,14 @@ private:
     void loadCurrent(bool startPlaying);
     void advanceGapless(int expectedIndex);
     void refreshGaplessCandidate();
+    bool issuePendingSeek();
+    void continueReloadedSeek();
+    void completeSeek(bool success, qint64 actualMs, QString error = {});
+    void cancelPendingSeek();
+    bool clearGaplessPending();
     void updateCurrentTrack();
     void updatePosition();
+    void resetEmptyQueue();
     void setState(State state);
     void setError(QString message);
     void setAmplitude(double value);
@@ -116,11 +137,22 @@ private:
     double m_amplitude = 0.0;
     State m_state = State::Idle;
     QString m_errorMessage;
+    QString m_seekErrorMessage;
     int m_pendingFileLoads = 0;
     QMutex m_gaplessMutex;
     QByteArray m_gaplessUri;
     int m_gaplessIndex = -1;
     std::atomic_bool m_gaplessQueued = false;
+    std::atomic_bool m_seekFence = false;
+    bool m_seekInProgress = false;
+    bool m_reloadForSeek = false;
+    bool m_reloadSeekScheduled = false;
+    bool m_reloadMuted = false;
+    bool m_resumeAfterSeek = false;
+    qint64 m_pendingSeekMs = -1;
+    qint64 m_queuedSeekMs = -1;
+    QElapsedTimer m_seekTimer;
+    qint64 m_restoreSeekMs = -1;
 };
 
 } // namespace RoMusic

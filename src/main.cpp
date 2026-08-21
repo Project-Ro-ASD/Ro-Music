@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "audio/PlaybackController.h"
 #include "integrations/MprisService.h"
+#include "library/LibraryController.h"
 #include "library/QueueModel.h"
 
 #include <KDBusService>
@@ -121,9 +122,13 @@ int main(int argc, char *argv[])
     QCommandLineOption animationOption(QStringLiteral("animation-mode"),
                                        QStringLiteral("Başlangıç animasyon modu: full, reduced veya off."),
                                        QStringLiteral("mode"), QStringLiteral("full"));
+    QCommandLineOption diagnosticsPageOption(QStringLiteral("diagnostics-page"),
+                                             QStringLiteral("Tanıda açılacak sayfa: now veya library."),
+                                             QStringLiteral("page"), QStringLiteral("now"));
     parser.addOption(diagnosticsOption);
     parser.addOption(screenshotOption);
     parser.addOption(animationOption);
+    parser.addOption(diagnosticsPageOption);
     parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Çalınacak yerel ses dosyaları"), QStringLiteral("[files...]"));
     parser.process(app);
 
@@ -134,6 +139,10 @@ int main(int argc, char *argv[])
     if(animationModeIndex < 0) {
         parser.showHelp(2);
     }
+    const QString diagnosticsPage = parser.value(diagnosticsPageOption).toLower();
+    if(diagnosticsPage != QStringLiteral("now") && diagnosticsPage != QStringLiteral("library")) {
+        parser.showHelp(2);
+    }
 
     std::unique_ptr<KDBusService> uniqueService;
     if(!diagnosticsMode) {
@@ -141,6 +150,9 @@ int main(int argc, char *argv[])
     }
     RoMusic::QueueModel queue;
     RoMusic::PlaybackController player(&queue, nullptr, diagnosticsMode ? QStringLiteral("fakesink") : QString{});
+    RoMusic::LibraryController library(&player, &queue, !diagnosticsMode);
+    QObject::connect(&app, &QCoreApplication::aboutToQuit,
+                     &library, &RoMusic::LibraryController::savePlaybackState);
     std::unique_ptr<RoMusic::MprisService> mpris;
     if(!diagnosticsMode) {
         mpris = std::make_unique<RoMusic::MprisService>(&player);
@@ -150,7 +162,11 @@ int main(int argc, char *argv[])
     engine.setInitialProperties({
         {QStringLiteral("player"), QVariant::fromValue(static_cast<QObject *>(&player))},
         {QStringLiteral("queueModel"), QVariant::fromValue(static_cast<QObject *>(&queue))},
+        {QStringLiteral("libraryController"), QVariant::fromValue(static_cast<QObject *>(&library))},
+        {QStringLiteral("libraryModel"), QVariant::fromValue(library.model())},
         {QStringLiteral("initialAnimationMode"), animationModeIndex},
+        {QStringLiteral("initialPage"), diagnosticsPage == QStringLiteral("library")
+                                             ? QStringLiteral("library") : QStringLiteral("nowPlaying")},
     });
     engine.loadFromModule(QStringLiteral("org.roasd.RoMusic"), QStringLiteral("Main"));
     if(engine.rootObjects().isEmpty()) {
@@ -218,9 +234,39 @@ int main(int argc, char *argv[])
             const qint64 peakRssKiB = peakResidentMemoryKiB();
             QObject *waveShader = window->findChild<QObject *>(QStringLiteral("waveShaderEffect"));
             QObject *waveSeek = window->findChild<QObject *>(QStringLiteral("waveSeek"));
+            QObject *transportGroup = window->findChild<QObject *>(QStringLiteral("transportGroup"));
+            QObject *playPauseBackground = window->findChild<QObject *>(QStringLiteral("playPauseBackground"));
+            QObject *libraryPage = window->findChild<QObject *>(QStringLiteral("libraryPage"));
+            const bool waveShaderVisible = waveSeek ? waveSeek->property("shaderVisible").toBool() : false;
+            const bool continuousMotionEnabled = waveSeek ? waveSeek->property("continuousMotionEnabled").toBool() : false;
+            const QString animationSemantic = waveSeek ? waveSeek->property("animationSemantic").toString()
+                                                       : QStringLiteral("missing");
+            const QString uiContract = QStringLiteral("%1-shader-%2-continuous-%3")
+                                           .arg(animationSemantic,
+                                                waveShaderVisible ? QStringLiteral("true") : QStringLiteral("false"),
+                                                continuousMotionEnabled ? QStringLiteral("true") : QStringLiteral("false"));
+            double transportCenterOffsetPx = -1.0;
+            if(transportGroup != nullptr && transportGroup->parent() != nullptr) {
+                const double groupCenter = transportGroup->property("x").toDouble()
+                    + transportGroup->property("width").toDouble() / 2.0;
+                const double parentCenter = transportGroup->parent()->property("width").toDouble() / 2.0;
+                transportCenterOffsetPx = groupCenter - parentCenter;
+            }
+            const bool transportCentered = qAbs(transportCenterOffsetPx) <= 0.5;
+            const double playBackgroundWidth = playPauseBackground ? playPauseBackground->property("width").toDouble() : -1.0;
+            const double playBackgroundHeight = playPauseBackground ? playPauseBackground->property("height").toDouble() : -1.0;
+            const double playBackgroundRadius = playPauseBackground ? playPauseBackground->property("radius").toDouble() : -1.0;
+            const bool playButtonCircular = playPauseBackground != nullptr
+                && qAbs(playBackgroundWidth - playBackgroundHeight) <= 0.5
+                && qAbs(playBackgroundRadius - playBackgroundWidth / 2.0) <= 0.5;
+            const QString verifiedUiContract = QStringLiteral("%1-centered-%2-playcircle-%3")
+                                                   .arg(uiContract, transportCentered ? QStringLiteral("true")
+                                                                                      : QStringLiteral("false"),
+                                                        playButtonCircular ? QStringLiteral("true") : QStringLiteral("false"));
             QJsonObject report{
                 {QStringLiteral("status"), QStringLiteral("ok")},
                 {QStringLiteral("animationMode"), animationMode},
+                {QStringLiteral("uiContract"), verifiedUiContract},
                 {QStringLiteral("firstFrameMs"), firstFrameNs >= 0 ? firstFrameNs / 1'000'000.0 : -1.0},
                 {QStringLiteral("sampleWallMs"), elapsedMs},
                 {QStringLiteral("cpuMs"), usedCpuMs},
@@ -242,6 +288,10 @@ int main(int argc, char *argv[])
                 {QStringLiteral("waveShaderWidth"), waveShader ? waveShader->property("width").toDouble() : -1.0},
                 {QStringLiteral("waveShaderHeight"), waveShader ? waveShader->property("height").toDouble() : -1.0},
                 {QStringLiteral("waveShaderVisible"), waveShader ? waveShader->property("visible").toBool() : false},
+                {QStringLiteral("waveContinuousMotionEnabled"), continuousMotionEnabled},
+                {QStringLiteral("transportCenterOffsetPx"), transportCenterOffsetPx},
+                {QStringLiteral("playButtonCircular"), playButtonCircular},
+                {QStringLiteral("libraryPageVisible"), libraryPage && libraryPage->property("visible").toBool()},
                 {QStringLiteral("waveShaderOpacity"), waveShader ? waveShader->property("opacity").toDouble() : -1.0},
                 {QStringLiteral("screenshotSaved"), screenshotSaved},
             };

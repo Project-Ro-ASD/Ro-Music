@@ -19,6 +19,8 @@ namespace RoMusic {
 namespace {
 
 constexpr qint64 BusIntervalMs = 40;
+constexpr qint64 SeekVerificationTimeoutMs = 2500;
+constexpr qint64 SeekToleranceMs = 750;
 
 bool isSupportedPrototypeFile(const QUrl &url)
 {
@@ -166,6 +168,9 @@ void PlaybackController::setVolume(double value)
 double PlaybackController::amplitude() const { return m_amplitude; }
 QString PlaybackController::errorMessage() const { return m_errorMessage; }
 bool PlaybackController::loadingFiles() const { return m_pendingFileLoads > 0; }
+bool PlaybackController::seekInProgress() const { return m_seekInProgress; }
+QString PlaybackController::seekErrorMessage() const { return m_seekErrorMessage; }
+bool PlaybackController::gaplessPending() const { return m_gaplessQueued.load(); }
 
 QString PlaybackController::currentTrackId() const
 {
@@ -252,6 +257,8 @@ void PlaybackController::playPause()
 
 void PlaybackController::stop()
 {
+    cancelPendingSeek();
+    clearGaplessPending();
     if(m_playbin != nullptr) {
         gst_element_set_state(m_playbin, GST_STATE_READY);
     }
@@ -285,30 +292,134 @@ void PlaybackController::playIndex(int index)
     if(index < 0 || index >= m_queue->count()) {
         return;
     }
-    m_gaplessQueued = false;
+    cancelPendingSeek();
+    clearGaplessPending();
     m_queue->setCurrentIndex(index);
     updateCurrentTrack();
     loadCurrent(true);
 }
 
-void PlaybackController::seekMs(qint64 milliseconds)
+void PlaybackController::removeQueueIndex(int index)
 {
-    if(m_playbin == nullptr || m_durationMs <= 0) {
+    if(index < 0 || index >= m_queue->count()) {
         return;
     }
-    milliseconds = std::clamp<qint64>(milliseconds, 0, m_durationMs);
-    if(gst_element_seek_simple(m_playbin, GST_FORMAT_TIME,
-                               static_cast<GstSeekFlags>(GST_SEEK_FLAG_FLUSH | GST_SEEK_FLAG_KEY_UNIT),
-                               milliseconds * GST_MSECOND)) {
-        m_positionMs = milliseconds;
-        emit positionChanged();
-        emit seeked(milliseconds * 1000);
+    const bool removingCurrent = index == m_queue->currentIndex();
+    const bool resume = m_state == State::Playing;
+    if(removingCurrent && m_playbin != nullptr) {
+        cancelPendingSeek();
+        clearGaplessPending();
+        gst_element_set_state(m_playbin, GST_STATE_READY);
+    }
+    if(!m_queue->removeTrack(index)) {
+        return;
+    }
+    if(m_queue->count() == 0) {
+        resetEmptyQueue();
+    } else if(removingCurrent) {
+        updateCurrentTrack();
+        loadCurrent(resume);
+    } else {
+        refreshGaplessCandidate();
     }
 }
 
-void PlaybackController::seekFraction(double fraction)
+void PlaybackController::moveQueueIndex(int from, int to)
 {
-    seekMs(static_cast<qint64>(std::clamp(fraction, 0.0, 1.0) * m_durationMs));
+    if(m_queue->moveTrack(from, to)) {
+        refreshGaplessCandidate();
+    }
+}
+
+void PlaybackController::clearQueue()
+{
+    if(m_queue->count() == 0) {
+        return;
+    }
+    cancelPendingSeek();
+    clearGaplessPending();
+    if(m_playbin != nullptr) {
+        gst_element_set_state(m_playbin, GST_STATE_READY);
+    }
+    m_queue->clear();
+    resetEmptyQueue();
+}
+
+bool PlaybackController::seekMs(qint64 milliseconds)
+{
+    if(m_playbin == nullptr || m_durationMs <= 0
+       || (m_state != State::Playing && m_state != State::Paused)) {
+        m_seekErrorMessage = QStringLiteral("Parça seek için hazır değil.");
+        emit seekErrorMessageChanged();
+        emit seekFinished(milliseconds, m_positionMs, false);
+        return false;
+    }
+    milliseconds = std::clamp<qint64>(milliseconds, 0, m_durationMs);
+
+    if(m_seekInProgress) {
+        m_queuedSeekMs = milliseconds;
+        return true;
+    }
+    m_queuedSeekMs = -1;
+
+    if(!m_seekErrorMessage.isEmpty()) {
+        m_seekErrorMessage.clear();
+        emit seekErrorMessageChanged();
+    }
+
+    m_seekFence = true;
+    bool reloadCurrent = false;
+    {
+        QMutexLocker lock(&m_gaplessMutex);
+        reloadCurrent = m_gaplessQueued.exchange(false);
+    }
+    if(reloadCurrent) {
+        emit gaplessPendingChanged(false);
+    }
+
+    m_pendingSeekMs = milliseconds;
+    m_reloadForSeek = reloadCurrent;
+    m_resumeAfterSeek = m_state == State::Playing;
+    m_seekInProgress = true;
+    m_seekTimer.restart();
+    emit seekInProgressChanged();
+
+    m_positionMs = milliseconds;
+    emit positionChanged();
+
+    if(reloadCurrent) {
+        const Track *track = m_queue->trackAt(m_queue->currentIndex());
+        if(track == nullptr) {
+            completeSeek(false, m_positionMs, QStringLiteral("Geçerli parça yeniden yüklenemedi."));
+            return false;
+        }
+        gst_element_set_state(m_playbin, GST_STATE_READY);
+        const QByteArray uri = track->url.toEncoded();
+        g_object_set(m_playbin, "uri", uri.constData(), nullptr);
+        g_object_set(m_playbin, "volume", 0.0, nullptr);
+        m_reloadMuted = true;
+        setState(State::Loading);
+        const GstStateChangeReturn result = gst_element_set_state(m_playbin, GST_STATE_PLAYING);
+        if(result == GST_STATE_CHANGE_FAILURE) {
+            completeSeek(false, 0, QStringLiteral("Gapless hazırlığı seek için sıfırlanamadı."));
+            return false;
+        }
+        if(result == GST_STATE_CHANGE_SUCCESS || result == GST_STATE_CHANGE_NO_PREROLL) {
+            continueReloadedSeek();
+        }
+        return true;
+    }
+
+    if(!issuePendingSeek()) {
+        completeSeek(false, m_positionMs, QStringLiteral("GStreamer seek isteğini reddetti."));
+        return false;
+    }
+    return true;
+}
+
+bool PlaybackController::seekFraction(double fraction)
+{
+    return seekMs(static_cast<qint64>(std::clamp(fraction, 0.0, 1.0) * m_durationMs));
 }
 
 void PlaybackController::openUri(const QUrl &url)
@@ -316,14 +427,39 @@ void PlaybackController::openUri(const QUrl &url)
     addFiles({url}, true);
 }
 
+void PlaybackController::restoreQueue(QVector<Track> tracks, int currentIndex,
+                                      qint64 positionMs, double restoredVolume)
+{
+    if(tracks.isEmpty()) {
+        return;
+    }
+    m_queue->clear();
+    m_queue->appendTracks(std::move(tracks));
+    setVolume(restoredVolume);
+    if(currentIndex < 0 || currentIndex >= m_queue->count()) {
+        currentIndex = 0;
+        positionMs = 0;
+    }
+    m_queue->setCurrentIndex(currentIndex);
+    updateCurrentTrack();
+    m_restoreSeekMs = std::max<qint64>(0, positionMs);
+    loadCurrent(false);
+}
+
 void PlaybackController::aboutToFinish(GstElement *playbin, PlaybackController *self)
 {
     QMutexLocker lock(&self->m_gaplessMutex);
-    if(self->m_gaplessUri.isEmpty() || self->m_gaplessIndex < 0) {
+    if(self->m_seekFence.load() || self->m_gaplessUri.isEmpty() || self->m_gaplessIndex < 0) {
         return;
     }
     g_object_set(playbin, "uri", self->m_gaplessUri.constData(), nullptr);
-    self->m_gaplessQueued = true;
+    if(!self->m_gaplessQueued.exchange(true)) {
+        QMetaObject::invokeMethod(self, [self] {
+            if(self->m_gaplessQueued.load()) {
+                emit self->gaplessPendingChanged(true);
+            }
+        }, Qt::QueuedConnection);
+    }
 }
 
 GstElement *PlaybackController::createAnalysisFilter()
@@ -381,7 +517,8 @@ void PlaybackController::handleMessage(GstMessage *message)
         GError *error = nullptr;
         gchar *debug = nullptr;
         gst_message_parse_error(message, &error, &debug);
-        m_gaplessQueued = false;
+        cancelPendingSeek();
+        clearGaplessPending();
         gst_element_set_state(m_playbin, GST_STATE_READY);
         setError(error != nullptr ? QString::fromUtf8(error->message) : QStringLiteral("Bilinmeyen GStreamer hatası"));
         g_clear_error(&error);
@@ -395,21 +532,35 @@ void PlaybackController::handleMessage(GstMessage *message)
             GstState pending = GST_STATE_VOID_PENDING;
             gst_message_parse_state_changed(message, &oldState, &newState, &pending);
             Q_UNUSED(oldState)
-            Q_UNUSED(pending)
             if(newState == GST_STATE_PLAYING) {
                 setState(State::Playing);
+                if(pending == GST_STATE_VOID_PENDING) {
+                    continueReloadedSeek();
+                }
             } else if(newState == GST_STATE_PAUSED) {
                 setState(State::Paused);
+                if(m_restoreSeekMs >= 0) {
+                    const qint64 restorePosition = std::exchange(m_restoreSeekMs, -1);
+                    if(restorePosition > 0) {
+                        QMetaObject::invokeMethod(this, [this, restorePosition] {
+                            seekMs(restorePosition);
+                        }, Qt::QueuedConnection);
+                    }
+                }
             } else if(newState <= GST_STATE_READY && m_state != State::Error) {
                 setState(State::Stopped);
             }
         }
+        break;
+    case GST_MESSAGE_ASYNC_DONE:
+        continueReloadedSeek();
         break;
     case GST_MESSAGE_DURATION_CHANGED:
         updatePosition();
         break;
     case GST_MESSAGE_STREAM_START:
         if(m_gaplessQueued.exchange(false)) {
+            emit gaplessPendingChanged(false);
             int expectedIndex = -1;
             {
                 QMutexLocker lock(&m_gaplessMutex);
@@ -454,6 +605,8 @@ void PlaybackController::loadCurrent(bool startPlaying)
     if(track == nullptr || m_playbin == nullptr) {
         return;
     }
+    cancelPendingSeek();
+    clearGaplessPending();
     gst_element_set_state(m_playbin, GST_STATE_READY);
     const QByteArray uri = track->url.toEncoded();
     g_object_set(m_playbin, "uri", uri.constData(), nullptr);
@@ -490,10 +643,157 @@ void PlaybackController::refreshGaplessCandidate()
     m_gaplessUri = nextTrack ? nextTrack->url.toEncoded() : QByteArray{};
 }
 
+bool PlaybackController::issuePendingSeek()
+{
+    if(m_playbin == nullptr || m_pendingSeekMs < 0) {
+        return false;
+    }
+
+    const gint64 target = m_pendingSeekMs * GST_MSECOND;
+    bool accepted = gst_element_seek_simple(
+        m_playbin, GST_FORMAT_TIME,
+        static_cast<GstSeekFlags>(GST_SEEK_FLAG_FLUSH | GST_SEEK_FLAG_ACCURATE), target);
+    if(!accepted) {
+        accepted = gst_element_seek_simple(
+            m_playbin, GST_FORMAT_TIME,
+            static_cast<GstSeekFlags>(GST_SEEK_FLAG_FLUSH | GST_SEEK_FLAG_KEY_UNIT), target);
+    }
+    if(accepted && m_resumeAfterSeek && m_state != State::Playing) {
+        gst_element_set_state(m_playbin, GST_STATE_PLAYING);
+    } else if(accepted && !m_resumeAfterSeek && m_state == State::Playing) {
+        gst_element_set_state(m_playbin, GST_STATE_PAUSED);
+    }
+    return accepted;
+}
+
+void PlaybackController::continueReloadedSeek()
+{
+    if(!m_seekInProgress || !m_reloadForSeek || m_reloadSeekScheduled || m_playbin == nullptr) {
+        return;
+    }
+    GstState current = GST_STATE_NULL;
+    GstState pending = GST_STATE_VOID_PENDING;
+    const GstStateChangeReturn stateResult = gst_element_get_state(m_playbin, &current, &pending, 0);
+    if((stateResult != GST_STATE_CHANGE_SUCCESS && stateResult != GST_STATE_CHANGE_NO_PREROLL)
+       || current != GST_STATE_PLAYING || pending != GST_STATE_VOID_PENDING) {
+        return;
+    }
+
+    m_reloadSeekScheduled = true;
+    QTimer::singleShot(120, this, [this] {
+        m_reloadSeekScheduled = false;
+        if(!m_seekInProgress || !m_reloadForSeek) {
+            return;
+        }
+        m_reloadForSeek = false;
+        if(!issuePendingSeek()) {
+            completeSeek(false, m_positionMs, QStringLiteral("Yeniden yüklenen parçada seek reddedildi."));
+        }
+    });
+}
+
+void PlaybackController::completeSeek(bool success, qint64 actualMs, QString error)
+{
+    if(!m_seekInProgress) {
+        return;
+    }
+    const qint64 requestedMs = m_pendingSeekMs;
+    const qint64 queuedSeekMs = m_queuedSeekMs;
+    const bool resumeAfterFailure = !success && m_resumeAfterSeek;
+    const bool pauseAfterFailure = !success && !m_resumeAfterSeek;
+    m_pendingSeekMs = -1;
+    m_queuedSeekMs = -1;
+    m_reloadForSeek = false;
+    m_reloadSeekScheduled = false;
+    m_resumeAfterSeek = false;
+    m_seekInProgress = false;
+    m_seekFence = false;
+
+    if(m_playbin != nullptr) {
+        if(m_reloadMuted) {
+            g_object_set(m_playbin, "volume", m_volume, nullptr);
+            m_reloadMuted = false;
+        }
+        if(resumeAfterFailure) {
+            gst_element_set_state(m_playbin, GST_STATE_PLAYING);
+        } else if(pauseAfterFailure) {
+            gst_element_set_state(m_playbin, GST_STATE_PAUSED);
+        }
+    }
+
+    if(m_positionMs != actualMs) {
+        m_positionMs = std::max<qint64>(0, actualMs);
+        emit positionChanged();
+    }
+    if(success) {
+        if(!m_seekErrorMessage.isEmpty()) {
+            m_seekErrorMessage.clear();
+            emit seekErrorMessageChanged();
+        }
+        emit seeked(m_positionMs * 1000);
+    } else {
+        m_seekErrorMessage = error.isEmpty() ? QStringLiteral("Seek doğrulanamadı; gerçek konuma dönüldü.") : std::move(error);
+        emit seekErrorMessageChanged();
+    }
+    emit seekInProgressChanged();
+    emit seekFinished(requestedMs, m_positionMs, success);
+    refreshGaplessCandidate();
+
+    if(queuedSeekMs >= 0) {
+        m_queuedSeekMs = queuedSeekMs;
+        QTimer::singleShot(0, this, [this, queuedSeekMs] {
+            if(!m_seekInProgress && m_queuedSeekMs == queuedSeekMs) {
+                m_queuedSeekMs = -1;
+                seekMs(queuedSeekMs);
+            }
+        });
+    }
+}
+
+void PlaybackController::cancelPendingSeek()
+{
+    if(!m_seekInProgress) {
+        m_queuedSeekMs = -1;
+        m_seekFence = false;
+        return;
+    }
+    const qint64 requestedMs = m_pendingSeekMs;
+    m_pendingSeekMs = -1;
+    m_queuedSeekMs = -1;
+    m_reloadForSeek = false;
+    m_reloadSeekScheduled = false;
+    m_resumeAfterSeek = false;
+    m_seekInProgress = false;
+    m_seekFence = false;
+    if(m_reloadMuted && m_playbin != nullptr) {
+        g_object_set(m_playbin, "volume", m_volume, nullptr);
+        m_reloadMuted = false;
+    }
+    emit seekInProgressChanged();
+    emit seekFinished(requestedMs, m_positionMs, false);
+}
+
+bool PlaybackController::clearGaplessPending()
+{
+    bool wasPending = false;
+    {
+        QMutexLocker lock(&m_gaplessMutex);
+        wasPending = m_gaplessQueued.exchange(false);
+    }
+    if(wasPending) {
+        emit gaplessPendingChanged(false);
+    }
+    return wasPending;
+}
+
 void PlaybackController::updateCurrentTrack()
 {
     m_errorMessage.clear();
     emit errorMessageChanged();
+    if(!m_seekErrorMessage.isEmpty()) {
+        m_seekErrorMessage.clear();
+        emit seekErrorMessageChanged();
+    }
     emit currentTrackChanged();
 }
 
@@ -507,7 +807,17 @@ void PlaybackController::updatePosition()
     bool positionChanged = false;
     if(gst_element_query_position(m_playbin, GST_FORMAT_TIME, &position) && position >= 0) {
         const qint64 milliseconds = position / GST_MSECOND;
-        if(milliseconds != m_positionMs) {
+        if(m_seekInProgress && m_pendingSeekMs >= 0) {
+            const bool playbackStateRestored = m_resumeAfterSeek ? m_state == State::Playing
+                                                                 : m_state == State::Paused;
+            if(qAbs(milliseconds - m_pendingSeekMs) <= SeekToleranceMs && playbackStateRestored) {
+                completeSeek(true, milliseconds);
+                positionChanged = false;
+            } else if(m_seekTimer.hasExpired(SeekVerificationTimeoutMs)) {
+                completeSeek(false, milliseconds);
+                positionChanged = false;
+            }
+        } else if(milliseconds != m_positionMs) {
             m_positionMs = milliseconds;
             positionChanged = true;
         }
@@ -523,6 +833,18 @@ void PlaybackController::updatePosition()
     if(positionChanged) {
         emit this->positionChanged();
     }
+}
+
+void PlaybackController::resetEmptyQueue()
+{
+    m_positionMs = 0;
+    m_durationMs = 0;
+    m_restoreSeekMs = -1;
+    emit positionChanged();
+    emit durationChanged();
+    updateCurrentTrack();
+    setState(State::Idle);
+    refreshGaplessCandidate();
 }
 
 void PlaybackController::setState(State state)

@@ -17,9 +17,12 @@ D-Bus, masaüstü ve ayar yollarını kıracağı için migration gerektirir.
 
 ## P0 — Teknik oynatıcı prototipi
 
-Durum: otomatik P0.5 corpus'u yeşil; 2026-08-21 gerçek kullanıcı testinde
-intermittent seek/sessizlik/stop bulunduğu için etkileşim kabulü yeniden açıldı.
-P0.6 kapanmadan bu faz tamamlandı sayılmaz ve P1'e geçilmez.
+Durum: 2026-08-21 gerçek kullanıcı testinde bulunan aralıklı
+seek/sessizlik/stop sorunları P0.6 ile giderildi. Genişletilmiş otomatik corpus ve
+gerçek PipeWire matrisi yeşildir. Aynı kullanıcı seek, animasyon, transport
+merkezi, palette ve dairesel oynat düğmesi düzeltmelerini gerçek ekranda kabul
+etti. P0.6 etkileşim kapısı kapandı; P1 uygulamasına geçiş yetkisi böylece
+verilmişti.
 
 - GStreamer `playbin3` ile yerel MP3/FLAC ve kuyruk geçişi.
 - Play/pause/seek/previous/next/volume ve single-instance dosya yönlendirmesi.
@@ -46,6 +49,12 @@ Kabul kapısı:
 
 ### P0.6 — Etkileşim düzeltme turu
 
+Uygulama durumu: aşağıdaki 1-5 maddeleri kod ve otomatik test düzeyinde
+uygulandı; seek ve ana görsel sorunlar ile dairesel oynat düğmesi kullanıcı
+tarafından kabul edildi. P0.6 etkileşim kapısı kapandı. Tek örnek Wayland
+aktivasyonu, P1 başlangıcını engellemeyen ayrı bir saha regresyonu olarak açıktır.
+Ayrıntılı kanıt `docs/P0-VERIFICATION.md` içindedir.
+
 Öncelik sırası:
 
 1. Drag sırasında GStreamer'a seek yağdırmayan preview/commit modeli; playback
@@ -63,12 +72,20 @@ Ayrıntılı kök neden adayları, kabul matrisi ve komutlar
 
 ## P1 — Yerel kütüphane alfası
 
-SQLite migration altyapısı, XDG Music ve birden fazla klasör, KDirWatch,
-şarkı/albüm/sanatçı görünümleri, arama, playlist, favori ve kalıcı kuyruk. Tarama
-artımlı olacak; UI thread üzerinde dosya veya fingerprint işi yapılmayacak.
+Durum: uygulama ve otomatik kabul tamamlandı; gerçek kullanıcı kabul turu
+bekleniyor. Güncel kanıt ve elle sınanacak liste `docs/P1-VERIFICATION.md`
+dosyasındadır.
 
-Kapı: 100, 5.000, 25.000 ve 50.000 parça veri setlerinde ölçüm; bozuk dosya,
-Unicode ve çoklu sanatçı corpus'u; veritabanı geri alma ve yeniden kurma kanıtı.
+Şema sürümü 2 olan SQLite migration/WAL altyapısı, XDG Music ve birden fazla
+klasör, hariç tutmalar, Linux'ta inotify kullanan `QFileSystemWatcher`, artımlı
+tarama, şarkı/albüm/sanatçı/tür/favori görünümleri, arama, çalma listeleri,
+recent/most played ve kalıcı/düzenlenebilir kuyruk uygulandı. Dosya gezme ve
+TagLib metadata okuma arayüz iş parçacığının dışında yapılır.
+
+Otomatik kapı: 100, 5.000, 25.000 ve 50.000 parça veri setleri; bozuk dosya,
+Unicode, çoklu sanatçı/tür; v1→v2 veri koruyan yükseltme, hatalı migration geri
+alma ve sıfırdan şema kurma testleri geçti. Kullanıcı kabulü tamamlanmadan P1
+ürün kapısı kapalı sayılmaz.
 
 ## P2 — KDE ve ses ürünleştirme
 

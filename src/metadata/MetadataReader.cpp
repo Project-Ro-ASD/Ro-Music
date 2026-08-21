@@ -16,6 +16,7 @@
 #include <taglib/fileref.h>
 #include <taglib/tag.h>
 #include <taglib/tbytevector.h>
+#include <taglib/tpropertymap.h>
 #include <taglib/tstring.h>
 #include <taglib/tvariant.h>
 
@@ -31,6 +32,19 @@ constexpr int CachedArtworkEdge = 1600;
 QString fromTagString(const TagLib::String &value)
 {
     return QString::fromUtf8(value.toCString(true));
+}
+
+QStringList propertyValues(const TagLib::PropertyMap &properties, const char *key)
+{
+    QStringList result;
+    const auto values = properties[TagLib::String(key)];
+    for(const TagLib::String &value : values) {
+        const QString converted = fromTagString(value).trimmed();
+        if(!converted.isEmpty() && !result.contains(converted, Qt::CaseInsensitive)) {
+            result.append(converted);
+        }
+    }
+    return result;
 }
 
 struct Artwork {
@@ -149,10 +163,15 @@ Track MetadataReader::read(const QUrl &url)
     const QByteArray encodedPath = QFile::encodeName(path);
     TagLib::FileRef file(encodedPath.constData(), true, TagLib::AudioProperties::Fast);
     if(!file.isNull()) {
+        const TagLib::PropertyMap properties = file.properties();
+        track.artists = propertyValues(properties, "ARTIST");
+        const QStringList albumArtists = propertyValues(properties, "ALBUMARTIST");
+        track.genres = propertyValues(properties, "GENRE");
         if(const TagLib::Tag *tag = file.tag()) {
             const QString title = fromTagString(tag->title()).trimmed();
             const QString artist = fromTagString(tag->artist()).trimmed();
             const QString album = fromTagString(tag->album()).trimmed();
+            const QString genre = fromTagString(tag->genre()).trimmed();
             if(!title.isEmpty()) {
                 track.title = title;
             }
@@ -160,10 +179,31 @@ Track MetadataReader::read(const QUrl &url)
                 track.artist = artist;
             }
             track.album = album;
+            track.genre = genre;
+        }
+        if(!track.artists.isEmpty()) {
+            track.artist = track.artists.join(QStringLiteral(", "));
+        } else {
+            track.artists = {track.artist};
+        }
+        track.albumArtist = albumArtists.isEmpty() ? track.artist : albumArtists.join(QStringLiteral(", "));
+        if(!track.genres.isEmpty()) {
+            track.genre = track.genres.join(QStringLiteral(", "));
+        } else if(!track.genre.isEmpty()) {
+            track.genres = {track.genre};
         }
         if(const TagLib::AudioProperties *properties = file.audioProperties()) {
             track.durationUs = properties->lengthInMilliseconds() * 1000;
         }
+    }
+    if(track.artists.isEmpty()) {
+        track.artists = {track.artist};
+    }
+    if(track.albumArtist.isEmpty()) {
+        track.albumArtist = track.artist;
+    }
+    if(track.genres.isEmpty() && !track.genre.isEmpty()) {
+        track.genres = {track.genre};
     }
 
     Artwork artwork;

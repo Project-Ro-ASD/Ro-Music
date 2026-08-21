@@ -14,8 +14,23 @@ class PaletteExtractorTest final : public QObject
 private slots:
     void fallbackContainsUsableColors();
     void extractsAccessiblePalette();
+    void accentStaysInCoverColorFamily_data();
+    void accentStaysInCoverColorFamily();
+    void colorfulCenterOutweighsWhiteFrame();
     void transparentImageUsesFallback();
 };
+
+namespace {
+
+double hueDistance(const QColor &first, const QColor &second)
+{
+    const double firstHue = first.toHsv().hsvHueF() * 360.0;
+    const double secondHue = second.toHsv().hsvHueF() * 360.0;
+    const double direct = qAbs(firstHue - secondHue);
+    return std::min(direct, 360.0 - direct);
+}
+
+} // namespace
 
 void PaletteExtractorTest::fallbackContainsUsableColors()
 {
@@ -47,6 +62,49 @@ void PaletteExtractorTest::extractsAccessiblePalette()
     QVERIFY(background.isValid());
     QVERIFY(accent.isValid());
     QVERIFY(PaletteExtractor::contrastRatio(accent, background) >= 3.2);
+}
+
+void PaletteExtractorTest::accentStaysInCoverColorFamily_data()
+{
+    QTest::addColumn<QColor>("coverColor");
+    QTest::newRow("warm-red") << QColor(QStringLiteral("#cf3348"));
+    QTest::newRow("orange") << QColor(QStringLiteral("#e57824"));
+    QTest::newRow("cool-blue") << QColor(QStringLiteral("#326acb"));
+    QTest::newRow("green") << QColor(QStringLiteral("#278b58"));
+    QTest::newRow("purple") << QColor(QStringLiteral("#824bc4"));
+}
+
+void PaletteExtractorTest::accentStaysInCoverColorFamily()
+{
+    QFETCH(QColor, coverColor);
+    QImage image(96, 96, QImage::Format_RGB32);
+    image.fill(coverColor);
+
+    const QVariantMap palette = PaletteExtractor::fromImage(image);
+    const QColor background = palette.value(QStringLiteral("background")).value<QColor>();
+    const QColor accent = palette.value(QStringLiteral("accent")).value<QColor>();
+    const QColor complementary = palette.value(QStringLiteral("complementaryAccent")).value<QColor>();
+
+    QVERIFY2(hueDistance(accent, coverColor) <= 35.0,
+             qPrintable(QStringLiteral("accent=%1 cover=%2").arg(accent.name(), coverColor.name())));
+    QVERIFY(PaletteExtractor::contrastRatio(accent, background) >= 3.2);
+    QVERIFY(PaletteExtractor::contrastRatio(complementary, background) >= 3.2);
+    QVERIFY(hueDistance(accent, complementary) >= 90.0);
+}
+
+void PaletteExtractorTest::colorfulCenterOutweighsWhiteFrame()
+{
+    QImage image(120, 120, QImage::Format_RGB32);
+    image.fill(Qt::white);
+    for(int y = 18; y < 102; ++y) {
+        for(int x = 18; x < 102; ++x) {
+            image.setPixelColor(x, y, QColor(QStringLiteral("#d34232")));
+        }
+    }
+
+    const QVariantMap palette = PaletteExtractor::fromImage(image);
+    const QColor accent = palette.value(QStringLiteral("accent")).value<QColor>();
+    QVERIFY(hueDistance(accent, QColor(QStringLiteral("#d34232"))) <= 35.0);
 }
 
 void PaletteExtractorTest::transparentImageUsesFallback()

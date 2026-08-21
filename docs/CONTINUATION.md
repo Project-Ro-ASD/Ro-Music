@@ -161,6 +161,7 @@ uyumlu bulunmadı. Yeni ve daha güçlü gereksinim şudur:
 - `ro-music`
 - `ro-music-palette-test`
 - `ro-music-queue-test`
+- `ro-music-library-database-test`
 - `ro-music-playback-test`
 - `ro-music-metadata-test`
 
@@ -207,9 +208,10 @@ tanı bloğunun içinde döndürülerek düzeltildi. Bu yaşam süresi yapısı 
 - Bozuk medyadan sonra geçerli parça seçildiğinde kurtarma yoluna sahiptir.
 - Olmayan audio sink oluşturulursa yarım nesne bırakmadan güvenli hata verir.
 
-Önemli: Otomatik gapless fixture testi geçse de 2026-08-21 manuel seek testi
-PlaybackController'ın etkileşimli seek/gapless birleşiminin yeterince sağlam
-olmadığını gösterdi. Ayrıntı Bölüm 10'dadır.
+2026-08-21 P0.6 turunda etkileşimli seek/gapless birleşimi; istek birleştirme,
+sonuç doğrulama ve PipeWire yeniden yapılandırma kilitlenmesini engelleyen güvenli
+yeniden kurma akışıyla düzeltildi. Genişletilmiş corpus ve gerçek kullanıcı kabulü
+Bölüm 11'de kayıtlıdır.
 
 ### 7.4 QueueModel ve Track
 
@@ -219,10 +221,35 @@ olmadığını gösterdi. Ayrıntı Bölüm 10'dadır.
 - current index ve `isCurrent` sağlar,
 - UI kuyruk panelini besler.
 
-P0 kuyruğu bellektedir. Kalıcı kuyruk, reorder/remove/clear/save-as-playlist,
-shuffle/repeat ve state restore henüz yoktur.
+P1 ile kuyruk SQLite'a kalıcı yazılır; current index, konum ve ses düzeyi yeniden
+açılışta duraklatılmış halde geri yüklenir. Remove, clear, yukarı/aşağı reorder ve
+save-as-playlist uygulanmıştır. Shuffle/repeat P2'ye ertelenmiştir.
 
-### 7.5 MetadataReader
+### 7.5 P1 LibraryDatabase
+
+`src/library/LibraryDatabase.*` ve repository/scanner/controller katmanı P1 veri
+temelidir:
+
+- Varsayılan üretim yolu XDG `AppDataLocation` altında `library.sqlite3` olur.
+- Bağlantıda `foreign_keys`, beş saniyelik yoğunluk bekleme süresi, güvenilmeyen
+  şema koruması ve WAL günlükleme modu açılır.
+- Atomik migration altyapısının güncel şema sürümü `2`'dir; uygulamadan daha yeni
+  veritabanı sürümü veri kaybı riskiyle açılmaz.
+- `Recording` ile fiziksel `media_files`, album/track artist credit ve join phrase,
+  albüm, çoklu library root, tür, favori, istatistik, çalma listesi ve kuyruk ayrı
+  modellenir.
+- Test; XDG yolunu, WAL/yabancı anahtarı, şemanın tekrar açılışını, iki dosya
+  varyantının tek recording'e bağlanmasını, çoklu sanatçı ilişkisini ve daha yeni
+  şema reddini geçici veritabanlarında doğrular. Eksik güncel şema reddedilir;
+  kasıtlı migration çakışmasının sürümü yükseltmeden tamamen geri alındığı da
+  sınanır.
+
+Normal çalışmada XDG üretim veritabanı açılır; tanı modu gerçek kullanıcı
+veritabanını açmaz. Repository yalnız parametreli sorgular kullanır. Tarayıcı
+birden fazla kökü ve hariç tutmayı worker thread'de artımlı uzlaştırır; kaynak
+medya dosyalarına hiçbir zaman yazmaz.
+
+### 7.6 MetadataReader
 
 `src/metadata/MetadataReader.*`:
 
@@ -236,21 +263,19 @@ shuffle/repeat ve state restore henüz yoktur.
 - `QSaveFile` ile XDG cache altına JPEG artwork cache yazar.
 - Şu aşamada kaynak müzik dosyasına hiçbir şey yazmaz.
 
-### 7.6 PaletteExtractor
+### 7.7 PaletteExtractor
 
 `src/visual/PaletteExtractor.*`:
 
 - Kapağı 72x72 örneğe indirir.
 - OKLCH benzeri dönüşümle 18 hue bucket üzerinden baskın renk seçer.
 - Arka planı koyulaştırır ve okunabilirlik/kontrast sınırları uygular.
-- Mevcut kod accent hue değerine yaklaşık `+160°` ekler.
-- Bu matematiksel tamamlayıcı yaklaşım testte teknik olarak çalıştı fakat gerçek
-  kullanıcı kırmızı ağırlıklı kapak üzerinde turkuaz vurguyu uyumsuz buldu.
+- Primary accent'i kapak hue ailesinde tutar; gerçek complementary rengi ayrı ve
+  ikincil üretir.
+- Sıcak/soğuk/yeşil/mor ve beyaz çerçeveli sentetik corpus, kontrast ile hue
+  ailesini doğrular; sıcak kapak sonucu kullanıcı tarafından kabul edilmiştir.
 
-Palette testlerinin değişmesi gerekir: yalnız kontrast ve determinism değil,
-temsilî sıcak/soğuk/nötr kapaklarda palette ailesi ve görsel kabul de sınanmalıdır.
-
-### 7.7 QML arayüzü
+### 7.8 QML arayüzü
 
 `qml/Main.qml` mevcut P0 Now Playing prototipidir:
 
@@ -264,15 +289,14 @@ temsilî sıcak/soğuk/nötr kapaklarda palette ailesi ve görsel kabul de sına
 
 `qml/components/WaveSeek.qml`:
 
-- Her zaman bulunan basit düz çizgi fallback'i.
-- GPU shader tabanlı yaşayan dalga.
-- Tıklama ve sürükleme ile seek.
+- Full modda GPU shader tabanlı yaşayan dalga, Reduced modda sabit dalga ve Off
+  modda düz çizgi kullanır.
+- Tıklama ve sürükleme sırasında yalnız önizleme yapar; bırakıldığında tek backend
+  seek isteği gönderir.
 - Sol/sağ tuşla yüzde bir seek.
 - Hover ve drag sırasında görsel tepki.
 
-Mevcut QML'in bilinen UX sorunları Bölüm 10'dadır.
-
-### 7.8 Shader
+### 7.9 Shader
 
 - `shaders/wave.vert`
 - `shaders/wave.frag`
@@ -282,7 +306,7 @@ Vertex ve fragment uniform bloklarının layout'u eşleştirilmiştir. Resource 
 derlemez; bu durumda düz bar fallback'i görünür. Gerçek Plasma GPU koşusunda
 shader status `Compiled`, log boş ve dalga görünür olarak doğrulandı.
 
-### 7.9 KDE entegrasyonu
+### 7.10 KDE entegrasyonu
 
 `src/integrations/MprisService.*` MPRIS root/player adaptörlerini sağlar:
 
@@ -521,10 +545,57 @@ Yeni yaklaşım önerisi:
 - Sıcak, soğuk, monokrom, yüksek beyaz alan, düşük kontrast ve çok renkli
   kapaklardan görsel corpus.
 
-## 11. Sıradaki zorunlu iş: P0.6 etkileşim düzeltme turu
+## 11. P0.6 etkileşim düzeltme turu
 
-Yeni oturum doğrudan P1 kütüphanesine atlamamalıdır. Önce aşağıdaki P0.6 kapıları
-kapanmalıdır.
+Bu tur P1 kütüphanesine geçmeden önce tamamlanmış zorunlu etkileşim düzeltmelerini
+ve kapanış kanıtını kaydeder.
+
+### 11.0 2026-08-21 uygulama adayı durumu
+
+P0.6 uygulaması, otomatik doğrulaması ve gerçek kullanıcı kabulü 2026-08-21
+itibarıyla tamamlandı.
+
+- `WaveSeek` drag boyunca yalnız preview üretir; pointer release başına tek backend
+  commit gönderir. Tap/drag için ayrı handler çakışması kaldırıldı.
+- Backend seek önce `ACCURATE`, reddedilirse `KEY_UNIT` fallback kullanır; gerçek
+  konumu 750 ms tolerans ve 2,5 saniye timeout ile query ederek sonucu görünür
+  başarı/hata sinyaline dönüştürür.
+- Hızlı seek istekleri sınırsız gönderilmez; yürüyen istek ile en son bekleyen
+  istek korunur.
+- Gapless URI hazırlanmışken seek, mevcut parçayı sessize alarak yeniden kurar;
+  PipeWire tamamen `PLAYING` ve kararlı olduktan sonra seek yapar, önceki
+  Playing/Paused durumunu ve volume'u geri yükler.
+- İlk yaklaşımda gerçek PipeWire, yeniden yapılandırma sırasında gönderilen flush
+  seek nedeniyle lock inversion ile takıldı. Thread stack kanıtına göre seek
+  reconfiguration dışına taşındı; aynı gerçek PipeWire gapless+seek testi sonra
+  temiz geçti.
+- Playback corpus artık FLAC/MP3/Opus, 20 sıralı seek, 20 istekli burst,
+  paused seek, near-EOS/gapless iptali ve bozuk dosyadan kurtarma sonrası seek'i
+  kapsar. Debug ve Release CTest 7/7; gerçek PipeWire playback test metotları 9/9
+  başarılıdır.
+- Full/Reduced/Off enum davranışı ayrıldı: Full sürekli ses reaktif phase,
+  Reduced sabit shader ve kısa işlevsel geçişler, Off düz bar ve sıfır dekoratif
+  geçiş kullanır. UI smoke JSON'u bu sözleşmeyi assertion yapar.
+- Transport grubu volume'dan bağımsız overlay merkezine alındı; tanı geometrisi
+  merkez sapmasını `0 px` raporladı.
+- Palette v2 primary accent'i kapak hue ailesinde tutar; complementary ayrı ve
+  ikincil kalır. Sıcak/soğuk/yeşil/mor ve beyaz çerçeveli sentetik corpus testleri
+  kontrast ve hue ailesini doğrular.
+- `qmllint`, desktop, AppStream, DESTDIR install, shared-library ve
+  `git diff --check` kontrolleri başarılıdır.
+
+2026-08-21 kullanıcı yeniden test sonucu: kullanıcı seek dahil daha önce bildirdiği
+tüm işlevsel sorunların, Full/Reduced/Off ayrımının, transport merkezinin ve
+palette uyumunun tam anlamıyla çözüldüğünü bildirdi. Ekran görüntüsünde kalan tek
+kusur, 60x60 oynat düğmesinde sabit `radius: 25` kullanıldığı için yüzeyin tam
+daire yerine yuvarlatılmış kare görünmesiydi. Radius `width / 2` yapıldı; oynat
+üçgenine 2 px optik merkez düzeltmesi eklendi. UI smoke tanısı
+`playButtonCircular: true` ve üç ölçekte `playcircle-true` sözleşmesini doğruladı.
+Güncel gerçek Plasma penceresinde kullanıcı, oynat düğmesinin de düzeldiğini
+onayladı ve çalışmaya devam edilmesini istedi. Böylece P0.6 etkileşim kapısı
+kapandı. Tek örnek/görünmez süreç Wayland aktivasyonu ayrıca doğrulanacak bir saha
+regresyonudur; bu eksik kanıt P0.6 kullanıcı kabulünü geri açmaz ve P1 temelinin
+başlamasını engellemez.
 
 ### 11.1 Seek işlem modeli
 
@@ -636,22 +707,23 @@ AppStream, local references sınırı ve Ro-ASD entegrasyon ertelemesi.
 
 ### P0/P0.5 — teknik oynatıcı prototipi
 
-Kod ve otomatik corpus büyük ölçüde mevcut. Gerçek kullanıcı testi nedeniyle
-etkileşim kabulü yeniden açık. P0.6 kapanmadan “tamamlandı” denmez.
+P0, P0.5 ve P0.6 etkileşim düzeltme turu tamamlandı. Otomatik corpus, gerçek
+PipeWire testi ve aynı kullanıcıyla gerçek ekran kabulü kaydedildi. Genel dağıtım
+saha kapıları bundan ayrıdır.
 
 ### P1 — yerel kütüphane alfası
 
-P0.6 sonrasında:
+Durum: uygulama ve otomatik kabul tamamlandı; gerçek kullanıcı kabul turu
+bekleniyor. Ayrıntı Bölüm 7.5 ve `docs/P1-VERIFICATION.md` içindedir.
 
-- SQLite migration altyapısı ve WAL.
-- XDG Music dizini ve birden fazla library root.
-- Exclusion listesi.
-- KDirWatch/inotify ile artımlı tarama.
-- Şarkı, albüm, sanatçı, tür ve tercihen klasör görünümleri.
-- Arama, playlist, favori, recent/most played.
-- Kalıcı kuyruk ve playback state restore.
-- UI thread dışında tarama/metadata/fingerprint işleri.
-- 100/5.000/25.000/50.000+ track ölçek kapıları.
+- XDG Music dizini, birden fazla library root ve exclusion listesi uygulandı.
+- `QFileSystemWatcher`/inotify ve 60 saniyelik uzlaştırmayla artımlı tarama uygulandı.
+- Şarkı, albüm, sanatçı, tür ve favori görünümleri uygulandı; klasör görünümü
+  tercih maddesi olduğu için P1 kapısına alınmadı.
+- Arama, playlist, favori, recent/most played uygulandı.
+- Kalıcı/düzenlenebilir kuyruk ve playback state restore uygulandı.
+- Dosya/metadata taraması UI thread dışında çalışır; fingerprint P3'e aittir.
+- 100/5.000/25.000/50.000 track otomatik ölçek kapıları geçti.
 
 P1 DB modeli baştan yalnız string artist'e kilitlenmemelidir. `Recording` ile
 `File` ayrılmalı; album artist ve track artist ayrı modellenmelidir.
@@ -1073,10 +1145,6 @@ configure edilmelidir. Kullanıcı değişikliklerini temizlemek için `git rese
 
 ## 20. Bilinen açık saha kapıları
 
-- P0.6 seek kararlılığı.
-- Full/Reduced/Off ayrımı.
-- Transport optik merkezi.
-- Palette v2 kullanıcı onayı.
 - Tek örnek ve Wayland pencere aktivasyonu regresyonu.
 - İkinci GPU sınıfı.
 - Gerçek 100/125/150/175/200% Plasma ölçek matrisi.
@@ -1094,12 +1162,12 @@ configure edilmelidir. Kullanıcı değişikliklerini temizlemek için `git rese
 4. `git log -5 --oneline` ile devir commitini gör.
 5. Başıboş test süreci var mı `pgrep -a ro-music` ve gerekiyorsa
    `systemctl --user status ro-music-manual-test.service` ile denetle.
-6. P0.6 başlamadan mevcut Debug/Release test tabanını tekrar al.
-7. Seek'i değiştirmeden önce GStreamer state/seek/gapless sinyallerini görünür
-   tanı loguyla reproduce et.
-8. Önce seek backend ve test matrisi, sonra animasyon, hizalama ve palette v2.
-9. Her alt adımda gerçek kullanıcı dosyasına yazma; sentetik fixture kullan.
-10. Kullanıcıya tekrar manuel P0.6 test penceresi aç ve kabul sonucu kaydet.
+6. Güncel Debug/Release ve gerçek PipeWire P0.6 test tabanını koru.
+7. P1 otomatik kanıtını `docs/P1-VERIFICATION.md` üzerinden koru.
+8. Kullanıcıyla P1 gerçek kabul listesini tamamla ve sonuçları aynı dosyaya yaz.
+9. Kullanıcı kabulünde bulunan P1 hatalarını kapat; kabul tamamlanmadan P2'ye geçme.
+10. Tanı/test çalışmalarının gerçek kullanıcı DB'sini açmaması ve kaynak müzik
+    dosyalarına yazılmaması sınırlarını koru.
 
 ## 22. Sonraki geliştirici için net hüküm
 
@@ -1107,8 +1175,11 @@ Ro-Music oyuncak bir mockup değildir; gerçek GStreamer/PipeWire playback, TagL
 MPRIS, GPU shader, paketleme tanımları ve otomatik testleri vardır. Fakat ürün henüz
 genel dağıtıma hazır değildir.
 
-En önemli güncel gerçek şudur: otomatik P0.5 testleri yeşil olsa da gerçek kullanıcı
-seek etkileşiminde intermittent sessizlik/stop/reddedilmiş tıklama gördü. Bu bulgu
-testlerden daha yeni ve daha değerlidir. P1'e geçmeden P0.6 ile bu davranış
-tekrarlanabilir hale getirilmeli, düzeltilmeli ve aynı kullanıcı senaryosuyla
-yeniden doğrulanmalıdır.
+En önemli güncel gerçek şudur: gerçek kullanıcı seek etkileşiminde aralıklı
+sessizlik/stop/reddedilmiş tıklama görmüştü; P0.6 bunun istek fırtınası, gapless
+durum yarışı ve gerçek PipeWire yeniden yapılandırma kilitlenmesi köklerini
+kapattı. Aynı kullanıcı seek, animasyon, transport, palette ve dairesel oynat
+düğmesi düzeltmelerini gerçek ekranda kabul etti. P0.6 tamamlandı. P1 yerel
+kütüphane uygulaması ve otomatik kabul kapısı tamamlandı; gerçek kullanıcı P1
+kabul turu henüz yapılmadı. Bu tur ve yukarıdaki saha kapıları kapanmadan genel
+dağıtıma hazır olduğu söylenemez.
