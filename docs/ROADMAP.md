@@ -101,8 +101,9 @@ codec/ses zinciri tanısı, suspend/resume ve aygıt kaybından toparlanma aday�
 gerçek kullanıcı kabulüyle tamamlandı. P2.4 ReplayGain/R128
 `Kapalı/Parça/Albüm` ve limiter güvenliği gerçek PipeWire 16/16 turu ve kontrollü
 kullanıcı dinleme kabulüyle 2026-08-24 tarihinde tamamlandı. P2.1–P2.4 kapıları
-kapalıdır; sıradaki iş P2.5 kapsamını netleştirmektir. Genel kısayollar ayrı,
-isteğe bağlı bir karardır.
+kapalıdır. P2.5 ölçeklenebilir koleksiyon modeli ve Dolphin sürükle-bırak dilimi
+Debug/Release 16/16 test, QML denetimi ve gerçek kullanıcı kabulüyle tamamlandı.
+P2.1–P2.5 ürün kapıları kapalıdır. Genel kısayollar ayrı, isteğe bağlı bir karardır.
 
 P2.5 kapsamı 2026-08-24 tarihinde onaylandı: büyük kütüphanelerde controller
 tarafında yinelenen `QVariantList` koleksiyonlarını ölçeklenebilir Qt modellerine

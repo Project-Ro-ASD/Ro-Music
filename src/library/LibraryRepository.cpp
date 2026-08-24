@@ -667,6 +667,69 @@ LIMIT CASE WHEN ?>0 THEN ? ELSE -1 END;
     return result;
 }
 
+QMap<QString, int> LibraryRepository::collectionCounts(LibraryCollectionKind kind)
+{
+    m_lastError.clear();
+    const char *sql = nullptr;
+    switch(kind) {
+    case LibraryCollectionKind::Album:
+        sql = R"SQL(
+SELECT album.title, count(DISTINCT recording.id)
+FROM albums album
+JOIN recordings recording ON recording.album_id=album.id
+JOIN media_files media ON media.recording_id=recording.id AND media.available=1
+JOIN library_roots root ON root.id=media.library_root_id AND root.enabled=1
+WHERE length(trim(album.title))>0
+GROUP BY album.title COLLATE NOCASE
+ORDER BY album.title COLLATE NOCASE;
+)SQL";
+        break;
+    case LibraryCollectionKind::Artist:
+        sql = R"SQL(
+SELECT artist.name, count(DISTINCT recording.id)
+FROM artists artist
+JOIN artist_credit_items item ON item.artist_id=artist.id
+JOIN recordings recording ON recording.artist_credit_id=item.artist_credit_id
+JOIN media_files media ON media.recording_id=recording.id AND media.available=1
+JOIN library_roots root ON root.id=media.library_root_id AND root.enabled=1
+WHERE length(trim(artist.name))>0
+GROUP BY artist.id
+ORDER BY artist.name COLLATE NOCASE;
+)SQL";
+        break;
+    case LibraryCollectionKind::Genre:
+        sql = R"SQL(
+SELECT genre.name, count(DISTINCT recording.id)
+FROM genres genre
+JOIN recording_genres relation ON relation.genre_id=genre.id
+JOIN recordings recording ON recording.id=relation.recording_id
+JOIN media_files media ON media.recording_id=recording.id AND media.available=1
+JOIN library_roots root ON root.id=media.library_root_id AND root.enabled=1
+WHERE length(trim(genre.name))>0
+GROUP BY genre.id
+ORDER BY genre.name COLLATE NOCASE;
+)SQL";
+        break;
+    }
+
+    Statement query(m_database.handle(), sql);
+    if(!query.isValid()) {
+        setDatabaseError(QStringLiteral("Koleksiyon sayıları sorgusu hazırlanamadı"));
+        return {};
+    }
+
+    QMap<QString, int> result;
+    int step = SQLITE_ROW;
+    while((step = sqlite3_step(query.get())) == SQLITE_ROW) {
+        result.insert(textColumn(query.get(), 0), sqlite3_column_int(query.get(), 1));
+    }
+    if(step != SQLITE_DONE) {
+        setDatabaseError(QStringLiteral("Koleksiyon sayıları okunamadı"));
+        return {};
+    }
+    return result;
+}
+
 bool LibraryRepository::setFavorite(qint64 recordingId, bool favorite)
 {
     m_lastError.clear();

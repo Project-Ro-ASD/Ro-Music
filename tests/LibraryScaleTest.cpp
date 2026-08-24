@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "library/CollectionListModel.h"
 #include "library/LibraryDatabase.h"
 #include "library/LibraryModel.h"
 #include "library/LibraryRepository.h"
@@ -10,7 +11,9 @@
 
 #include <sqlite3.h>
 
+using RoMusic::CollectionListModel;
 using RoMusic::LibraryDatabase;
+using RoMusic::LibraryCollectionKind;
 using RoMusic::LibraryModel;
 using RoMusic::LibraryRepository;
 using RoMusic::Track;
@@ -117,6 +120,25 @@ COMMIT;
     QVERIFY2(modelLoadMs < 10'000,
              qPrintable(QStringLiteral("50.000 kayıt model yüklemesi %1 ms sürdü").arg(modelLoadMs)));
     qInfo().noquote() << QStringLiteral("P1 scale model: %1 ms").arg(modelLoadMs);
+
+    QElapsedTimer collectionsTimer;
+    collectionsTimer.start();
+    const QMap<QString, int> albumCounts =
+        repository.collectionCounts(LibraryCollectionKind::Album);
+    const qint64 collectionsMs = collectionsTimer.elapsed();
+    QCOMPARE(albumCounts.size(), 1);
+    QCOMPARE(albumCounts.value(QStringLiteral("Scale Album")), 50'000);
+    QVERIFY2(collectionsMs < 2'000,
+             qPrintable(QStringLiteral("50.000 kayıt koleksiyon özeti %1 ms sürdü")
+                            .arg(collectionsMs)));
+
+    CollectionListModel collectionModel;
+    collectionModel.replace(albumCounts);
+    QCOMPARE(collectionModel.count(), 1);
+    QCOMPARE(collectionModel.get(0).value(QStringLiteral("name")).toString(),
+             QStringLiteral("Scale Album"));
+    QCOMPARE(collectionModel.get(0).value(QStringLiteral("trackCount")).toInt(), 50'000);
+    qInfo().noquote() << QStringLiteral("P2.5 scale collections: %1 ms").arg(collectionsMs);
 
     const QString changedPath = rootPath + QStringLiteral("/49999.flac");
     QVERIFY(!repository.fileNeedsScan(rootId, changedPath, 50'999, 59'999));

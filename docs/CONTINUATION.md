@@ -1454,10 +1454,10 @@ kısayollar ayrı karardır. P2.3 ses çıkışı ve tanı otomatik/teknik ve ge
 kullanıcı kapılarından geçmiştir. P2.4 ReplayGain/R128
 `Kapalı/Parça/Albüm` ve limiter güvenliği gerçek PipeWire 16/16 turu ve kullanıcı
 dinleme kabulüyle tamamlanmıştır. P2.1–P2.4 kapıları kapalıdır. Güncel sonraki iş
-P2.5 büyük kütüphane model borcunun kapsamını netleştirmektir; kod uygulaması için
-ayrı açık onay gerekir. Kullanıcı 2026-08-24 tarihinde bu onayı verdi: P2.5 yalnız
-ölçeklenebilir koleksiyon modelleri, 50.000 parça kapısının korunması ve
-Dolphin'dan yerel dosya/klasör sürükle-bırak kapsamındadır. EQ/DSP, gerçek
-waveform, KGlobalAccel ve ağ metadata'sı dahil değildir. KDE Connect cihazı bağlı
-olmadığı için gerçek cihaz kabulü kullanıcının kararıyla P4 entegrasyonundan hemen
-önceye ertelendi; geçmiş sayılmayacaktır.
+P2.5 yalnız ölçeklenebilir koleksiyon modelleri, 50.000 parça kapısının korunması
+ve Dolphin'dan yerel dosya/klasör sürükle-bırak kapsamındadır. Uygulama
+2026-08-24 tarihinde Debug ve Release 16/16 CTest, iki QML denetimi ve gerçek
+kullanıcı sürükle-bırak/koleksiyon görünümü kabulünden geçti; P2.5 ürün kapısı
+kapandı. EQ/DSP, gerçek waveform, KGlobalAccel ve ağ metadata'sı dahil değildir.
+KDE Connect cihazı bağlı olmadığı için gerçek cihaz kabulü kullanıcının kararıyla
+P4 entegrasyonundan hemen önceye ertelendi; geçmiş sayılmayacaktır.

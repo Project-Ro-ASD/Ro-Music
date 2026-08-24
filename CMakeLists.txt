@@ -38,6 +38,8 @@ set(RO_MUSIC_CORE_SOURCES
     src/integrations/KdeDesktopIntegration.h
     src/library/LibraryDatabase.cpp
     src/library/LibraryDatabase.h
+    src/library/CollectionListModel.cpp
+    src/library/CollectionListModel.h
     src/library/LibraryController.cpp
     src/library/LibraryController.h
     src/library/LibraryModel.cpp
@@ -274,6 +276,8 @@ qt_add_executable(ro-music-library-controller-test
     src/audio/PlaybackController.h
     src/library/LibraryController.cpp
     src/library/LibraryController.h
+    src/library/CollectionListModel.cpp
+    src/library/CollectionListModel.h
     src/library/LibraryDatabase.cpp
     src/library/LibraryDatabase.h
     src/library/LibraryModel.cpp
@@ -314,6 +318,8 @@ qt_add_executable(ro-music-library-scale-test
     src/library/LibraryRepository.h
     src/library/LibraryModel.cpp
     src/library/LibraryModel.h
+    src/library/CollectionListModel.cpp
+    src/library/CollectionListModel.h
     src/library/Track.h
 )
 target_include_directories(ro-music-library-scale-test PRIVATE src)

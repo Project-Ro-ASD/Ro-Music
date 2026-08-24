@@ -234,7 +234,8 @@ Item {
                 Controls.ScrollBar.vertical: Controls.ScrollBar { }
                 Keys.onReturnPressed: event => {
                     if (currentIndex >= 0) {
-                        root.collectionOpened(collectionKind, model[currentIndex].name)
+                        root.collectionOpened(collectionKind,
+                                              root.libraryController.albums.get(currentIndex).name)
                         event.accepted = true
                     }
                 }
@@ -253,7 +254,8 @@ Item {
                 Controls.ScrollBar.vertical: Controls.ScrollBar { }
                 Keys.onReturnPressed: event => {
                     if (currentIndex >= 0) {
-                        root.collectionOpened(collectionKind, model[currentIndex].name)
+                        root.collectionOpened(collectionKind,
+                                              root.libraryController.artists.get(currentIndex).name)
                         event.accepted = true
                     }
                 }
@@ -272,7 +274,8 @@ Item {
                 Controls.ScrollBar.vertical: Controls.ScrollBar { }
                 Keys.onReturnPressed: event => {
                     if (currentIndex >= 0) {
-                        root.collectionOpened(collectionKind, model[currentIndex].name)
+                        root.collectionOpened(collectionKind,
+                                              root.libraryController.genres.get(currentIndex).name)
                         event.accepted = true
                     }
                 }
@@ -517,20 +520,27 @@ Item {
 
     Component {
         id: collectionDelegateComponent
-        CollectionCard {
-            id: collectionCard
+        Item {
+            id: collectionDelegate
             required property int index
-            required property var modelData
-            kind: GridView.view.objectName
-            name: modelData.name
-            trackCount: modelData.count
-            foregroundColor: root.foregroundColor
-            mutedColor: root.mutedColor
-            accentColor: root.accentColor
-            selected: GridView.view.currentIndex === collectionCard.index
-            onClicked: {
-                GridView.view.currentIndex = collectionCard.index
-                root.collectionOpened(collectionCard.kind, collectionCard.name)
+            required property string name
+            required property int trackCount
+            width: 214
+            height: 258
+            CollectionCard {
+                id: collectionCard
+                anchors.fill: parent
+                kind: GridView.view.objectName
+                name: collectionDelegate.name
+                trackCount: collectionDelegate.trackCount
+                foregroundColor: root.foregroundColor
+                mutedColor: root.mutedColor
+                accentColor: root.accentColor
+                selected: GridView.view.currentIndex === collectionDelegate.index
+                onClicked: {
+                    GridView.view.currentIndex = collectionDelegate.index
+                    root.collectionOpened(collectionCard.kind, collectionCard.name)
+                }
             }
         }
     }

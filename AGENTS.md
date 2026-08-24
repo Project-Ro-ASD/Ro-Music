@@ -25,11 +25,12 @@ izlemeyin veya paketlemeyin.
   uygulama yetkisi aşağıdaki maddede tanımlıdır.
 - P2.1 karıştırma/tekrar/kuyruk sürükleme, P2.2 KDE sistem tepsisi/bildirimler,
   P2.3 ses çıkışı/tanı ve P2.4 ReplayGain/R128 gerçek kullanıcı kabulüyle
-  tamamlandı. P2.1–P2.4 ürün kapıları kapalıdır. Kullanıcı 2026-08-24 tarihinde
-  P2.5'in zorunlu büyük-kütüphane model temizliği ve Dolphin sürükle/bırak
-  kapsamıyla uygulanmasını onayladı. EQ/DSP, gerçek waveform ve KGlobalAccel bu
-  dilime eklenmez. KDE Connect gerçek cihaz kabulü kullanıcının kararıyla P4
-  öncesine ertelenmiştir; doğrulanmış gibi işaretlemeyin.
+  tamamlandı. P2.5 büyük-kütüphane model temizliği ve Dolphin sürükle/bırak da
+  otomatik ve gerçek kullanıcı kabulüyle 2026-08-24 tarihinde tamamlandı;
+  P2.1–P2.5 ürün kapıları kapalıdır. P3 planı konuşulabilir ancak ağ/metadata
+  uygulamasına açık kullanıcı onayı olmadan başlamayın. KDE Connect gerçek cihaz
+  kabulü kullanıcının kararıyla P4 öncesine ertelenmiştir; doğrulanmış gibi
+  işaretlemeyin.
 - Full/Reduced/Off animasyonları davranış olarak ayrılmalı; transport optik
   merkezi ve palette uyumu gerçek ekran görüntüsü/kullanıcı kontrolüyle
   doğrulanmalıdır.

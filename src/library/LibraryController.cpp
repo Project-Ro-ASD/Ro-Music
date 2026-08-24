@@ -6,8 +6,8 @@
 
 #include <QDir>
 #include <QFileInfo>
-#include <QMap>
 #include <QRandomGenerator>
+#include <QSet>
 #include <QStandardPaths>
 
 #include <iterator>
@@ -16,16 +16,6 @@
 
 namespace RoMusic {
 namespace {
-
-QVariantList countedValues(const QMap<QString, int> &values)
-{
-    QVariantList result;
-    for(auto iterator = values.cbegin(); iterator != values.cend(); ++iterator) {
-        result.append(QVariantMap{{QStringLiteral("name"), iterator.key()},
-                                  {QStringLiteral("count"), iterator.value()}});
-    }
-    return result;
-}
 
 QVariantMap playlistTrackValue(const LibraryTrackRecord &record, int position)
 {
@@ -53,6 +43,9 @@ LibraryController::LibraryController(PlaybackController *player, QueueModel *que
     , m_repository(m_database)
     , m_model(&m_repository, this)
     , m_scanner(m_database.databasePath(), this)
+    , m_albums(this)
+    , m_artists(this)
+    , m_genres(this)
     , m_active(active)
     , m_addDefaultMusicRoot(addDefaultMusicRoot)
     , m_autoScan(autoScan)
@@ -97,9 +90,9 @@ bool LibraryController::ready() const { return m_ready; }
 bool LibraryController::scanning() const { return m_scanner.scanning(); }
 QString LibraryController::statusMessage() const { return m_statusMessage; }
 QString LibraryController::errorMessage() const { return m_errorMessage; }
-QVariantList LibraryController::albums() const { return m_albums; }
-QVariantList LibraryController::artists() const { return m_artists; }
-QVariantList LibraryController::genres() const { return m_genres; }
+QObject *LibraryController::albums() { return &m_albums; }
+QObject *LibraryController::artists() { return &m_artists; }
+QObject *LibraryController::genres() { return &m_genres; }
 QVariantList LibraryController::playlists() const { return m_playlists; }
 QVariantList LibraryController::playlistCovers() const
 {
@@ -147,18 +140,62 @@ void LibraryController::initialize()
 
 bool LibraryController::addLibraryFolder(const QUrl &folder)
 {
-    if(!m_ready || !folder.isLocalFile()) {
-        setError(QStringLiteral("Yalnız yerel bir klasör kütüphaneye eklenebilir."));
+    return addLibraryFolders({folder});
+}
+
+bool LibraryController::addLibraryFolders(const QList<QUrl> &folders)
+{
+    if(!m_ready || folders.isEmpty()) {
+        setError(QStringLiteral("En az bir yerel müzik klasörü seçilmelidir."));
         return false;
     }
-    if(m_repository.addLibraryRoot(folder.toLocalFile()) < 0) {
-        setError(m_repository.lastError());
-        return false;
+    for(const QUrl &folder : folders) {
+        if(!folder.isLocalFile() || !QFileInfo(folder.toLocalFile()).isDir()) {
+            setError(QStringLiteral("Yalnız yerel bir klasör kütüphaneye eklenebilir."));
+            return false;
+        }
+    }
+    for(const QUrl &folder : folders) {
+        if(m_repository.addLibraryRoot(folder.toLocalFile()) < 0) {
+            setError(m_repository.lastError());
+            return false;
+        }
     }
     updateScannerConfiguration();
     refreshCollections();
     m_scanner.start();
     return true;
+}
+
+/*
+ * Dropped folders are classified separately so QML can ask for explicit
+ * consent before a potentially expensive recursive library scan.
+ */
+QVariantMap LibraryController::classifyLocalDrop(const QList<QUrl> &urls) const
+{
+    static const QSet<QString> supportedExtensions = {
+        QStringLiteral("mp3"), QStringLiteral("flac"), QStringLiteral("wav"),
+        QStringLiteral("ogg"), QStringLiteral("opus"), QStringLiteral("m4a"),
+        QStringLiteral("aac"),
+    };
+    QVariantList files;
+    QVariantList folders;
+    for(const QUrl &url : urls) {
+        if(!url.isLocalFile()) {
+            continue;
+        }
+        const QFileInfo info(url.toLocalFile());
+        if(info.isDir()) {
+            folders.append(QUrl::fromLocalFile(info.absoluteFilePath()));
+        } else if(info.isFile()
+                  && supportedExtensions.contains(info.suffix().toLower())) {
+            files.append(QUrl::fromLocalFile(info.absoluteFilePath()));
+        }
+    }
+    return {
+        {QStringLiteral("files"), files},
+        {QStringLiteral("folders"), folders},
+    };
 }
 
 bool LibraryController::setRootEnabled(qint64 rootId, bool enabled)
@@ -533,24 +570,9 @@ void LibraryController::updateScannerConfiguration()
 
 void LibraryController::refreshCollections()
 {
-    QMap<QString, int> albums;
-    QMap<QString, int> artists;
-    QMap<QString, int> genres;
-    const QVector<LibraryTrackRecord> all = m_repository.tracks();
-    for(const LibraryTrackRecord &record : all) {
-        if(!record.track.album.isEmpty()) {
-            ++albums[record.track.album];
-        }
-        for(const QString &artist : record.track.artists) {
-            ++artists[artist];
-        }
-        for(const QString &genre : record.track.genres) {
-            ++genres[genre];
-        }
-    }
-    m_albums = countedValues(albums);
-    m_artists = countedValues(artists);
-    m_genres = countedValues(genres);
+    m_albums.replace(m_repository.collectionCounts(LibraryCollectionKind::Album));
+    m_artists.replace(m_repository.collectionCounts(LibraryCollectionKind::Artist));
+    m_genres.replace(m_repository.collectionCounts(LibraryCollectionKind::Genre));
 
     m_playlists.clear();
     for(const PlaylistRecord &playlist : m_repository.playlists()) {

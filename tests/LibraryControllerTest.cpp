@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "audio/PlaybackController.h"
+#include "library/CollectionListModel.h"
 #include "library/LibraryController.h"
 #include "library/LibraryDatabase.h"
 #include "library/LibraryModel.h"
@@ -12,6 +13,7 @@
 #include <QtTest>
 
 using RoMusic::LibraryController;
+using RoMusic::CollectionListModel;
 using RoMusic::LibraryDatabase;
 using RoMusic::LibraryModel;
 using RoMusic::LibraryRepository;
@@ -25,6 +27,7 @@ class LibraryControllerTest final : public QObject
 
 private slots:
     void exposesCollectionsAndPersistsUserState();
+    void classifiesSupportedLocalDrops();
 };
 
 void LibraryControllerTest::exposesCollectionsAndPersistsUserState()
@@ -68,9 +71,9 @@ void LibraryControllerTest::exposesCollectionsAndPersistsUserState()
     auto *model = qobject_cast<LibraryModel *>(controller.model());
     QVERIFY(model);
     QCOMPARE(model->count(), 1);
-    QCOMPARE(controller.albums().size(), 1);
-    QCOMPARE(controller.artists().size(), 2);
-    QCOMPARE(controller.genres().size(), 2);
+    QCOMPARE(qobject_cast<CollectionListModel *>(controller.albums())->count(), 1);
+    QCOMPARE(qobject_cast<CollectionListModel *>(controller.artists())->count(), 2);
+    QCOMPARE(qobject_cast<CollectionListModel *>(controller.genres())->count(), 2);
     const auto albumTracks = controller.collectionTracks(QStringLiteral("album"),
                                                           QStringLiteral("Albüm"));
     QCOMPARE(albumTracks.size(), 1);
@@ -144,6 +147,46 @@ void LibraryControllerTest::exposesCollectionsAndPersistsUserState()
     QCOMPARE(saved.tracks.constFirst().track.genre, QStringLiteral("Rock, Alternatif"));
     QCOMPARE(saved.tracks.constFirst().track.palette.value(QStringLiteral("accent")).value<QColor>(),
              QColor(QStringLiteral("#ff6688")));
+}
+
+void LibraryControllerTest::classifiesSupportedLocalDrops()
+{
+    QTemporaryDir temporaryDirectory;
+    QVERIFY(temporaryDirectory.isValid());
+    const QString folderPath = temporaryDirectory.filePath(QStringLiteral("album"));
+    QVERIFY(QDir().mkpath(folderPath));
+
+    const QString supportedPath = temporaryDirectory.filePath(QStringLiteral("song.FLAC"));
+    QFile supportedFile(supportedPath);
+    QVERIFY(supportedFile.open(QIODevice::WriteOnly));
+    supportedFile.close();
+
+    const QString secondSupportedPath = temporaryDirectory.filePath(QStringLiteral("second.opus"));
+    QFile secondSupportedFile(secondSupportedPath);
+    QVERIFY(secondSupportedFile.open(QIODevice::WriteOnly));
+    secondSupportedFile.close();
+
+    const QString unsupportedPath = temporaryDirectory.filePath(QStringLiteral("cover.jpg"));
+    QFile unsupportedFile(unsupportedPath);
+    QVERIFY(unsupportedFile.open(QIODevice::WriteOnly));
+    unsupportedFile.close();
+
+    QueueModel queue;
+    PlaybackController player(&queue, nullptr, QStringLiteral("fakesink"));
+    LibraryController controller(&player, &queue, false);
+    const QVariantMap result = controller.classifyLocalDrop({
+        QUrl::fromLocalFile(supportedPath),
+        QUrl::fromLocalFile(secondSupportedPath),
+        QUrl::fromLocalFile(unsupportedPath),
+        QUrl::fromLocalFile(folderPath),
+        QUrl(QStringLiteral("https://example.invalid/remote.mp3")),
+    });
+
+    QCOMPARE(result.value(QStringLiteral("files")).toList(),
+             QVariantList({QUrl::fromLocalFile(supportedPath),
+                           QUrl::fromLocalFile(secondSupportedPath)}));
+    QCOMPARE(result.value(QStringLiteral("folders")).toList(),
+             QVariantList{QUrl::fromLocalFile(folderPath)});
 }
 
 QTEST_GUILESS_MAIN(LibraryControllerTest)

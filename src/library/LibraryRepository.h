@@ -4,6 +4,7 @@
 #include "library/Track.h"
 
 #include <QSet>
+#include <QMap>
 #include <QStringList>
 #include <QVector>
 
@@ -47,6 +48,12 @@ struct SavedQueue
     double volume = 1.0;
 };
 
+enum class LibraryCollectionKind {
+    Album,
+    Artist,
+    Genre,
+};
+
 class LibraryRepository final
 {
 public:
@@ -71,6 +78,7 @@ public:
 
     QVector<LibraryTrackRecord> tracks(const QString &search = {}, bool favoritesOnly = false,
                                        int limit = 0, const QString &sortMode = {});
+    QMap<QString, int> collectionCounts(LibraryCollectionKind kind);
     bool setFavorite(qint64 recordingId, bool favorite);
     bool markPlayed(qint64 recordingId, qint64 playedAt = 0);
 

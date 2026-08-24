@@ -134,8 +134,9 @@ sıkıştırıyor, GStreamer da bunu `EOS` (parça sonu olayı) olarak yorumlaya
   gerçek kullanıcı kabulüyle tamamlandı.
 - P2.4: ReplayGain/R128 `Kapalı/Parça/Albüm` ve limiter güvenliği gerçek PipeWire
   ve kullanıcı kabulüyle tamamlandı.
-- P2.5: büyük kütüphane model borcu; EQ/DSP ve gerçek waveform ancak ayrıca
-  gerekçelendirilirse.
+- P2.5: ölçeklenebilir koleksiyon modeli ve Dolphin sürükle-bırak Debug/Release
+  16/16 test, QML denetimi ve gerçek kullanıcı kabulüyle tamamlandı. EQ/DSP ve
+  gerçek waveform ancak ayrıca gerekçelendirilirse.
 
 ## P2.5 onaylanan kapsam ve ertelenen fiziksel kapı
 

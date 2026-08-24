@@ -59,6 +59,7 @@ Kirigami.ApplicationWindow {
     property real pendingDeletePlaylistId: -1
     property string pendingDeletePlaylistName: ""
     property var pendingCoverTarget: null
+    property var pendingDroppedFolders: []
     readonly property real sidebarMaximumWidth: Math.max(232, Math.min(420, width - 650))
     readonly property real effectiveQueueWidth: Math.max(300, Math.min(queueWidth, contentArea.width * 0.66))
 
@@ -257,6 +258,34 @@ Kirigami.ApplicationWindow {
             width: 370
             text: qsTr("“%1” çalma listesi silinsin mi? Müzik dosyaların silinmez.")
                   .arg(window.pendingDeletePlaylistName)
+            color: window.foregroundColor
+            font.pixelSize: Theme.typeBody
+            wrapMode: Text.Wrap
+        }
+        background: Rectangle {
+            radius: Theme.radiusLarge
+            color: "#20232c"
+            border.width: 1
+            border.color: Theme.divider
+        }
+    }
+
+    Controls.Dialog {
+        id: droppedFoldersDialog
+        parent: Controls.Overlay.overlay
+        modal: true
+        focus: true
+        width: Math.min(500, parent.width - 48)
+        x: Math.round((parent.width - width) / 2)
+        y: Math.round((parent.height - height) / 2)
+        title: qsTr("Klasörleri kütüphaneye ekle")
+        standardButtons: Controls.Dialog.Yes | Controls.Dialog.No
+        onAccepted: window.libraryController.addLibraryFolders(window.pendingDroppedFolders)
+        onClosed: window.pendingDroppedFolders = []
+        contentItem: Text {
+            width: 420
+            text: qsTr("Bıraktığın %1 klasör kütüphaneye eklenecek ve içindeki müzikler taranacak. Devam edilsin mi?")
+                  .arg(window.pendingDroppedFolders.length)
             color: window.foregroundColor
             font.pixelSize: Theme.typeBody
             wrapMode: Text.Wrap
@@ -606,6 +635,63 @@ Kirigami.ApplicationWindow {
             onVisualQualityRequested: quality => {
                 window.visualQuality = quality
                 window.appSettings.saveAppearance(window.animationMode, window.visualQuality)
+            }
+        }
+    }
+
+    DropArea {
+        id: localMediaDropArea
+        anchors.fill: parent
+        z: 200
+        onDropped: drop => {
+            const classified = window.libraryController.classifyLocalDrop(drop.urls)
+            const files = classified.files || []
+            const folders = classified.folders || []
+            if (files.length > 0)
+                window.player.addFiles(files, window.queueModel.count === 0)
+            if (folders.length > 0) {
+                window.pendingDroppedFolders = folders
+                droppedFoldersDialog.open()
+            }
+            if (files.length > 0 || folders.length > 0)
+                drop.acceptProposedAction()
+        }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: Theme.space3
+        z: 201
+        visible: localMediaDropArea.containsDrag
+        radius: Theme.radiusLarge
+        color: Qt.rgba(window.accentColor.r, window.accentColor.g,
+                       window.accentColor.b, 0.20)
+        border.width: 2
+        border.color: window.accentColor
+
+        Column {
+            anchors.centerIn: parent
+            spacing: Theme.space3
+
+            Kirigami.Icon {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: 64
+                height: 64
+                source: "folder-music-symbolic"
+                color: window.foregroundColor
+            }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: qsTr("Müzik dosyalarını veya klasörlerini buraya bırak")
+                color: window.foregroundColor
+                font.pixelSize: Theme.typeSubtitle
+                font.bold: true
+            }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: qsTr("Dosyalar kuyruğa eklenir; klasörler için önce onay istenir.")
+                color: window.mutedColor
+                font.pixelSize: Theme.typeBody
             }
         }
     }

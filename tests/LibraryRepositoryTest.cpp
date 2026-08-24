@@ -6,6 +6,7 @@
 #include <QtTest>
 
 using RoMusic::LibraryDatabase;
+using RoMusic::LibraryCollectionKind;
 using RoMusic::LibraryRepository;
 using RoMusic::Track;
 
@@ -135,6 +136,16 @@ void LibraryRepositoryTest::searchesFavoritesAndStatsWithUnicode()
     QCOMPARE(repository.tracks(QStringLiteral("Alternatif")).size(), 1);
     QCOMPARE(repository.tracks(QStringLiteral("%100")).size(), 1);
     QCOMPARE(repository.tracks(QStringLiteral("DROP TABLE")).size(), 1);
+    QCOMPARE(repository.collectionCounts(LibraryCollectionKind::Album)
+                 .value(QStringLiteral("Album")), 2);
+    QCOMPARE(repository.collectionCounts(LibraryCollectionKind::Artist)
+                 .value(QStringLiteral("Şebnem Ferah")), 1);
+    QCOMPARE(repository.collectionCounts(LibraryCollectionKind::Artist)
+                 .value(QStringLiteral("東京")), 1);
+    QCOMPARE(repository.collectionCounts(LibraryCollectionKind::Genre)
+                 .value(QStringLiteral("Rock")), 1);
+    QCOMPARE(repository.collectionCounts(LibraryCollectionKind::Genre)
+                 .value(QStringLiteral("Alternatif")), 1);
     QVERIFY(repository.setFavorite(firstId, true));
     QCOMPARE(repository.tracks({}, true).size(), 1);
     QVERIFY(repository.markPlayed(firstId, 123456));
