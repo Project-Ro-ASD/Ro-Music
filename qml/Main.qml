@@ -2,12 +2,15 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic as Controls
 import QtQuick.Dialogs
 import QtQuick.Effects
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import org.roasd.RoMusic
 import "components"
+import "dialogs"
+import "pages"
 
 Kirigami.ApplicationWindow {
     id: window
@@ -15,38 +18,49 @@ Kirigami.ApplicationWindow {
     required property var queueModel
     required property var libraryController
     required property var libraryModel
+    required property var appSettings
+    required property var audioOutputs
     property int initialAnimationMode: 0
+    property int initialVisualQuality: 1
+    property int initialSidebarWidth: 232
+    property int initialQueueWidth: 356
+    property bool initialSidebarCollapsed: false
     property string initialPage: "nowPlaying"
-    width: 1180
-    height: 760
-    minimumWidth: 900
-    minimumHeight: 620
+
+    width: 1240
+    height: 790
+    minimumWidth: 940
+    minimumHeight: 640
     visible: true
-    title: player.title + " — Ro-Music"
-    color: "#101015"
+    title: (player.title || qsTr("Ro Music")) + " — Ro Music"
+    color: Theme.appBackground
 
-    property color backgroundColor: player.palette["background"] || "#17131f"
-    property color foregroundColor: player.palette["foreground"] || "#f8f8fb"
-    property color mutedColor: player.palette["mutedForeground"] || "#b9bac5"
-    property color accentColor: player.palette["accent"] || "#67d5ff"
-    property int transitionDuration: animationMode.currentIndex === 0 ? 420 : (animationMode.currentIndex === 1 ? 120 : 0)
-    property bool queueVisible: false
+    property color backgroundColor: visualQuality === 2 ? Theme.appBackground
+                                                        : (player.palette["background"] || "#171923")
+    property color foregroundColor: player.palette["foreground"] || Theme.text
+    property color mutedColor: player.palette["mutedForeground"] || Theme.textMuted
+    property color accentColor: player.palette["accent"] || "#72d7ff"
+    property color secondaryAccentColor: player.palette["complementaryAccent"] || Qt.lighter(accentColor, 1.24)
+    property int animationMode: initialAnimationMode
+    property int visualQuality: initialVisualQuality
+    property int motionDuration: animationMode === 0 ? 280 : (animationMode === 1 ? 100 : 0)
     property string currentPage: initialPage
+    property string returnPage: "library"
+    property bool expandedFromBrowse: false
+    property bool queueVisible: false
+    property real sidebarWidth: initialSidebarWidth
+    property real queueWidth: initialQueueWidth
+    property bool sidebarCollapsed: initialSidebarCollapsed
     property int librarySection: 0
-    property int pendingExclusionRootId: -1
-
-    onLibrarySectionChanged: {
-        libraryModel.favoritesOnly = librarySection === 4
-        if (librarySection !== 0 && librarySection !== 4)
-            libraryModel.search = ""
-    }
-
-    function formatTime(milliseconds) {
-        if (!isFinite(milliseconds) || milliseconds < 0)
-            return "0:00"
-        const seconds = Math.floor(milliseconds / 1000)
-        return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0")
-    }
+    property real pendingExclusionRootId: -1
+    property real pendingPlaylistId: -1
+    property real pendingRecordingId: -1
+    property string pendingPlaylistName: ""
+    property real pendingDeletePlaylistId: -1
+    property string pendingDeletePlaylistName: ""
+    property var pendingCoverTarget: null
+    readonly property real sidebarMaximumWidth: Math.max(232, Math.min(420, width - 650))
+    readonly property real effectiveQueueWidth: Math.max(300, Math.min(queueWidth, contentArea.width * 0.66))
 
     function raiseAndActivate() {
         show()
@@ -54,50 +68,89 @@ Kirigami.ApplicationWindow {
         requestActivate()
     }
 
-    component SidebarButton: Button {
-        id: sidebarControl
-        Layout.fillWidth: true
-        implicitHeight: 44
-        leftPadding: 14
-        rightPadding: 14
-        background: Rectangle {
-            radius: 13
-            color: !sidebarControl.enabled ? Qt.rgba(1, 1, 1, 0.025)
-                                           : (sidebarControl.down ? Qt.rgba(window.accentColor.r, window.accentColor.g, window.accentColor.b, 0.24)
-                                                                  : (sidebarControl.hovered ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(1, 1, 1, 0.055)))
-            border.color: Qt.rgba(1, 1, 1, sidebarControl.activeFocus ? 0.34 : 0.08)
-        }
-        contentItem: Text {
-            text: sidebarControl.text
-            color: sidebarControl.enabled ? window.foregroundColor : Qt.rgba(1, 1, 1, 0.34)
-            font: sidebarControl.font
-            horizontalAlignment: Text.AlignLeft
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
-        }
+    function saveWorkspace() {
+        appSettings.saveWorkspace(Math.max(176, sidebarWidth), sidebarCollapsed, queueWidth)
     }
 
-    component TransportButton: RoundButton {
-        id: transportControl
-        implicitWidth: 48
-        implicitHeight: 48
-        background: Rectangle {
-            radius: width / 2
-            color: transportControl.down ? Qt.rgba(1, 1, 1, 0.20)
-                                         : (transportControl.hovered ? Qt.rgba(1, 1, 1, 0.13) : Qt.rgba(1, 1, 1, 0.075))
-            border.color: Qt.rgba(1, 1, 1, transportControl.activeFocus ? 0.45 : 0.10)
+    function showNowPlaying(fromMini) {
+        if (fromMini === true && currentPage !== "nowPlaying") {
+            returnPage = currentPage
+            expandedFromBrowse = true
+        } else if (fromMini !== true) {
+            expandedFromBrowse = false
         }
-        contentItem: Text {
-            text: transportControl.text
-            color: transportControl.enabled ? window.foregroundColor : Qt.rgba(1, 1, 1, 0.28)
-            font: transportControl.font
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
+        currentPage = "nowPlaying"
+        queueVisible = false
     }
 
-    Behavior on backgroundColor { ColorAnimation { duration: window.transitionDuration } }
-    Behavior on accentColor { ColorAnimation { duration: window.transitionDuration } }
+    function collapseNowPlaying() {
+        if (!expandedFromBrowse)
+            return
+        currentPage = returnPage
+        expandedFromBrowse = false
+    }
+
+    function showLibraryRoot() {
+        currentPage = "library"
+        librarySection = 0
+        if (libraryStack.depth > 1)
+            libraryStack.pop(null, Controls.StackView.Immediate)
+    }
+
+    function showPlaylists() {
+        currentPage = "playlists"
+        librarySection = 5
+        if (libraryStack.depth > 1)
+            libraryStack.pop(null, Controls.StackView.Immediate)
+    }
+
+    function showSettings() {
+        currentPage = "settings"
+        if (libraryStack.depth > 1)
+            libraryStack.pop(null, Controls.StackView.Immediate)
+        libraryStack.push(settingsPageComponent, {}, Controls.StackView.Immediate)
+    }
+
+    function openPlaylist(playlistId, playlistName, coverKey) {
+        currentPage = "playlists"
+        if (libraryStack.depth > 1)
+            libraryStack.pop(null, Controls.StackView.Immediate)
+        libraryStack.push(playlistPageComponent, {
+            "playlistId": playlistId,
+            "playlistName": playlistName,
+            "coverKey": coverKey
+        })
+    }
+
+    function openCollection(collectionKind, collectionName) {
+        currentPage = "library"
+        if (libraryStack.depth > 1)
+            libraryStack.pop(null, Controls.StackView.Immediate)
+        libraryStack.push(collectionPageComponent, {
+            "collectionKind": collectionKind,
+            "collectionName": collectionName
+        })
+    }
+
+    function requestPlaylistAddition(recordingId, playlistId, playlistName) {
+        if (libraryController.playlistContainsRecording(playlistId, recordingId)) {
+            pendingRecordingId = recordingId
+            pendingPlaylistId = playlistId
+            pendingPlaylistName = playlistName
+            duplicateDialog.open()
+            return
+        }
+        libraryController.addRecordingToPlaylist(recordingId, playlistId)
+    }
+
+    Component.onCompleted: {
+        if (initialPage === "settings")
+            Qt.callLater(window.showSettings)
+    }
+
+    Behavior on backgroundColor { ColorAnimation { duration: window.motionDuration } }
+    Behavior on accentColor { ColorAnimation { duration: window.motionDuration } }
+    Behavior on secondaryAccentColor { ColorAnimation { duration: window.motionDuration } }
 
     FileDialog {
         id: fileDialog
@@ -115,78 +168,148 @@ Kirigami.ApplicationWindow {
 
     FolderDialog {
         id: exclusionFolderDialog
-        title: qsTr("Taramadan hariç tutulacak klasörü seç")
+        title: qsTr("Taramaya alınmayacak alt klasörü seç")
         onAccepted: window.libraryController.addExclusion(window.pendingExclusionRootId, selectedFolder)
     }
 
-    Dialog {
+    PlaylistNameDialog {
         id: playlistDialog
-        title: qsTr("Yeni çalma listesi")
-        modal: true
-        anchors.centerIn: parent
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        onAccepted: {
-            if (playlistName.text.trim().length > 0)
-                window.libraryController.createPlaylist(playlistName.text)
-            playlistName.text = ""
-        }
-        TextField {
-            id: playlistName
-            width: 300
-            placeholderText: qsTr("Çalma listesi adı")
+        parent: Controls.Overlay.overlay
+        title: recordingId > 0 ? qsTr("Seçili parçayla yeni liste") : qsTr("Yeni çalma listesi")
+        placeholderText: qsTr("Çalma listesi adı")
+        foregroundColor: window.foregroundColor
+        mutedColor: window.mutedColor
+        accentColor: window.accentColor
+        onSubmitted: (name, selectedRecordingId) => {
+            if (selectedRecordingId > 0)
+                window.libraryController.createPlaylistWithRecording(name, selectedRecordingId)
+            else
+                window.libraryController.createPlaylist(name)
         }
     }
 
-    Dialog {
+    PlaylistCoverDialog {
+        id: coverDialog
+        parent: Controls.Overlay.overlay
+        coverModel: window.libraryController.playlistCovers
+        foregroundColor: window.foregroundColor
+        mutedColor: window.mutedColor
+        accentColor: window.accentColor
+        onCoverSelected: (playlistId, coverKey) => {
+            if (window.libraryController.setPlaylistCover(playlistId, coverKey)
+                    && window.pendingCoverTarget)
+                window.pendingCoverTarget["coverKey"] = coverKey
+            window.pendingCoverTarget = null
+        }
+    }
+
+    PlaylistNameDialog {
         id: queuePlaylistDialog
+        parent: Controls.Overlay.overlay
         title: qsTr("Kuyruğu çalma listesi olarak kaydet")
+        placeholderText: qsTr("Çalma listesi adı")
+        foregroundColor: window.foregroundColor
+        mutedColor: window.mutedColor
+        accentColor: window.accentColor
+        onSubmitted: (name, ignoredRecordingId) => window.libraryController.saveQueueAsPlaylist(name)
+    }
+
+    Controls.Dialog {
+        id: duplicateDialog
+        parent: Controls.Overlay.overlay
         modal: true
-        anchors.centerIn: parent
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        onAccepted: {
-            if (queuePlaylistName.text.trim().length > 0)
-                window.libraryController.saveQueueAsPlaylist(queuePlaylistName.text)
-            queuePlaylistName.text = ""
+        focus: true
+        width: Math.min(460, parent.width - 48)
+        x: Math.round((parent.width - width) / 2)
+        y: Math.round((parent.height - height) / 2)
+        title: qsTr("Parça zaten listede")
+        standardButtons: Controls.Dialog.Yes | Controls.Dialog.No
+        onAccepted: window.libraryController.addRecordingToPlaylist(
+                        window.pendingRecordingId, window.pendingPlaylistId)
+        contentItem: Text {
+            width: 390
+            text: qsTr("“%1” bu parçayı zaten içeriyor. Yine de bir kez daha eklemek istiyor musun?")
+                  .arg(window.pendingPlaylistName)
+            color: window.foregroundColor
+            font.pixelSize: Theme.typeBody
+            wrapMode: Text.Wrap
         }
-        TextField {
-            id: queuePlaylistName
-            width: 300
-            placeholderText: qsTr("Çalma listesi adı")
+        background: Rectangle {
+            radius: Theme.radiusLarge
+            color: "#20232c"
+            border.width: 1
+            border.color: Theme.divider
         }
     }
 
-    Image {
-        id: backgroundSource
-        anchors.fill: parent
-        source: window.player.coverUrl
-        fillMode: Image.PreserveAspectCrop
-        visible: false
-        asynchronous: true
-        cache: true
-    }
-
-    MultiEffect {
-        anchors.fill: parent
-        source: backgroundSource
-        blurEnabled: true
-        blur: 1.0
-        blurMax: 64
-        saturation: -0.25
-        opacity: window.player.coverUrl.toString().length > 0 ? 0.40 : 0
+    Controls.Dialog {
+        id: deletePlaylistDialog
+        parent: Controls.Overlay.overlay
+        modal: true
+        focus: true
+        width: Math.min(440, parent.width - 48)
+        x: Math.round((parent.width - width) / 2)
+        y: Math.round((parent.height - height) / 2)
+        title: qsTr("Çalma listesini sil")
+        standardButtons: Controls.Dialog.Yes | Controls.Dialog.No
+        onAccepted: window.libraryController.deletePlaylist(window.pendingDeletePlaylistId)
+        contentItem: Text {
+            width: 370
+            text: qsTr("“%1” çalma listesi silinsin mi? Müzik dosyaların silinmez.")
+                  .arg(window.pendingDeletePlaylistName)
+            color: window.foregroundColor
+            font.pixelSize: Theme.typeBody
+            wrapMode: Text.Wrap
+        }
+        background: Rectangle {
+            radius: Theme.radiusLarge
+            color: "#20232c"
+            border.width: 1
+            border.color: Theme.divider
+        }
     }
 
     Rectangle {
         anchors.fill: parent
         color: window.backgroundColor
-        opacity: window.player.coverUrl.toString().length > 0 ? 0.70 : 1
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: window.visualQuality === 0 && window.player.coverUrl.toString().length > 0
+        sourceComponent: Component {
+            Item {
+                Image {
+                    id: ambientSource
+                    anchors.fill: parent
+                    source: window.player.coverUrl
+                    sourceSize.width: 960
+                    sourceSize.height: 960
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    cache: true
+                    visible: false
+                }
+                MultiEffect {
+                    anchors.fill: parent
+                    source: ambientSource
+                    blurEnabled: true
+                    blur: 1.0
+                    blurMax: 48
+                    saturation: -0.3
+                    opacity: 0.32
+                }
+            }
+        }
     }
 
     Rectangle {
         anchors.fill: parent
+        opacity: window.visualQuality === 2 ? 0.98 : 0.72
         gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.05) }
-            GradientStop { position: 0.7; color: Qt.rgba(0, 0, 0, 0.38) }
-            GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.72) }
+            GradientStop { position: 0; color: Qt.rgba(0.03, 0.035, 0.05, 0.32) }
+            GradientStop { position: 0.65; color: Qt.rgba(0.025, 0.027, 0.04, 0.70) }
+            GradientStop { position: 1; color: Qt.rgba(0.015, 0.016, 0.025, 0.94) }
         }
     }
 
@@ -194,724 +317,295 @@ Kirigami.ApplicationWindow {
         anchors.fill: parent
         spacing: 0
 
-        Rectangle {
+        NavigationSidebar {
+            id: sidebar
             Layout.fillHeight: true
-            Layout.preferredWidth: 230
-            color: Qt.rgba(0.035, 0.035, 0.055, 0.78)
-            border.color: Qt.rgba(1, 1, 1, 0.07)
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 22
-                spacing: 12
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 12
-                    Rectangle {
-                        Layout.preferredWidth: 38
-                        Layout.preferredHeight: 38
-                        radius: 13
-                        color: window.accentColor
-                        Text { anchors.centerIn: parent; text: "♫"; color: "#101015"; font.pixelSize: 21; font.bold: true }
-                    }
-                    Text {
-                        text: "Ro-Music"
-                        color: window.foregroundColor
-                        font.pixelSize: 21
-                        font.bold: true
-                    }
-                }
-
-                Item { Layout.preferredHeight: 14 }
-
-                SidebarButton {
-                    text: qsTr("Şimdi Çalıyor")
-                    icon.name: "media-playback-start"
-                    onClicked: window.currentPage = "nowPlaying"
-                }
-                SidebarButton {
-                    text: qsTr("Kütüphane  ·  %1").arg(window.libraryModel.count)
-                    icon.name: "folder-music-symbolic"
-                    onClicked: {
-                        window.currentPage = "library"
-                        window.librarySection = 0
-                    }
-                }
-                SidebarButton {
-                    text: qsTr("Dosya Aç")
-                    icon.name: "document-open"
-                    onClicked: fileDialog.open()
-                }
-                SidebarButton {
-                    text: qsTr("Kuyruk  ·  %1").arg(window.queueModel.count)
-                    icon.name: "view-list-details"
-                    onClicked: window.queueVisible = !window.queueVisible
-                }
-
-                Item { Layout.fillHeight: true }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 70
-                    radius: 18
-                    color: Qt.rgba(1, 1, 1, 0.045)
-                    border.color: Qt.rgba(1, 1, 1, 0.06)
-                    Column {
-                        anchors.centerIn: parent
-                        spacing: 4
-                        Text { text: qsTr("Streaming"); color: window.mutedColor; font.bold: true }
-                        Text { text: qsTr("Coming Soon · tarih yok"); color: Qt.rgba(1, 1, 1, 0.34); font.pixelSize: 11 }
-                    }
-                }
-
-                ComboBox {
-                    id: animationMode
-                    Layout.fillWidth: true
-                    model: [qsTr("Tam animasyon"), qsTr("Azaltılmış"), qsTr("Kapalı")]
-                    currentIndex: window.initialAnimationMode
-                    Accessible.name: qsTr("Animasyon modu")
-                    leftPadding: 12
-                    rightPadding: 32
-                    contentItem: Text {
-                        text: animationMode.displayText
-                        color: window.foregroundColor
-                        verticalAlignment: Text.AlignVCenter
-                        elide: Text.ElideRight
-                    }
-                    indicator: Text {
-                        x: animationMode.width - width - 12
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "⌄"
-                        color: window.mutedColor
-                        font.pixelSize: 16
-                    }
-                    background: Rectangle {
-                        radius: 12
-                        color: Qt.rgba(1, 1, 1, 0.06)
-                        border.color: Qt.rgba(1, 1, 1, animationMode.activeFocus ? 0.34 : 0.09)
-                    }
-                }
+            Layout.preferredWidth: window.sidebarCollapsed ? 0 : Math.min(window.sidebarWidth, window.sidebarMaximumWidth)
+            visible: !window.sidebarCollapsed
+            compact: width < 196
+            currentPage: window.currentPage
+            libraryCount: window.libraryModel.count
+            foregroundColor: window.foregroundColor
+            mutedColor: window.mutedColor
+            accentColor: window.accentColor
+            maximumResizeWidth: window.sidebarMaximumWidth
+            onNowPlayingRequested: window.showNowPlaying(false)
+            onLibraryRequested: window.showLibraryRoot()
+            onPlaylistsRequested: window.showPlaylists()
+            onSettingsRequested: window.showSettings()
+            onResizeRequested: width => window.sidebarWidth = Math.min(width, window.sidebarMaximumWidth)
+            onResizeFinished: window.saveWorkspace()
+            onCollapseRequested: {
+                window.sidebarCollapsed = true
+                window.saveWorkspace()
             }
         }
 
         Item {
+            id: contentArea
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-                ColumnLayout {
-                visible: window.currentPage === "nowPlaying"
+            NowPlayingPage {
+                id: nowPlayingPage
                 anchors.fill: parent
-                anchors.leftMargin: 54
-                anchors.rightMargin: window.queueVisible ? 380 : 54
-                anchors.topMargin: 22
-                anchors.bottomMargin: 22
-                spacing: 10
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    Label {
-                        text: qsTr("NOW PLAYING")
-                        color: window.mutedColor
-                        font.pixelSize: 12
-                        font.letterSpacing: 2.2
-                        font.bold: true
-                    }
-                    Item { Layout.fillWidth: true }
-                    BusyIndicator { running: window.player.loadingFiles; visible: running; implicitWidth: 30; implicitHeight: 30 }
-                    ToolButton {
-                        id: fullScreenButton
-                        text: "⛶"
-                        font.pixelSize: 20
-                        Accessible.name: qsTr("Tam ekran")
-                        onClicked: window.visibility === Window.FullScreen ? window.showNormal() : window.showFullScreen()
-                        background: Rectangle { color: "transparent" }
-                        contentItem: Text {
-                            text: fullScreenButton.text
-                            color: window.foregroundColor
-                            font: fullScreenButton.font
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
-                    }
-                }
-
-                Item { Layout.fillHeight: true }
-
-                Rectangle {
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredWidth: Math.min(330, Math.max(220, window.height * 0.38))
-                    Layout.preferredHeight: width
-                    radius: 34
-                    color: Qt.rgba(1, 1, 1, 0.055)
-                    border.color: Qt.rgba(1, 1, 1, 0.09)
-                    clip: true
-
-                    Image {
-                        anchors.fill: parent
-                        source: window.player.coverUrl
-                        fillMode: Image.PreserveAspectCrop
-                        asynchronous: true
-                        visible: status === Image.Ready
-                    }
-                    Column {
-                        anchors.centerIn: parent
-                        spacing: 12
-                        visible: window.player.coverUrl.toString().length === 0
-                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: "♫"; color: window.accentColor; font.pixelSize: 92 }
-                        Text { text: qsTr("Kapak bulunamadı"); color: window.mutedColor }
-                    }
-                }
-
-                Item { Layout.preferredHeight: 8 }
-
-                Text {
-                    Layout.fillWidth: true
-                    text: window.player.title
-                    color: window.foregroundColor
-                    font.pixelSize: 26
-                    font.bold: true
-                    horizontalAlignment: Text.AlignHCenter
-                    elide: Text.ElideRight
-                }
-                Text {
-                    Layout.fillWidth: true
-                    text: window.player.album.length > 0 ? window.player.artist + "  ·  " + window.player.album : window.player.artist
-                    color: window.mutedColor
-                    font.pixelSize: 16
-                    horizontalAlignment: Text.AlignHCenter
-                    elide: Text.ElideRight
-                }
-
-                WaveSeek {
-                    id: seekBar
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 58
-                    progress: window.player.progress
-                    amplitude: window.player.amplitude
-                    playing: window.player.playbackStatus === "Playing"
-                    activeColor: window.accentColor
-                    inactiveColor: Qt.rgba(1, 1, 1, 0.18)
-                    animationMode: animationMode.currentIndex
-                    onSeekRequested: fraction => window.player.seekFraction(fraction)
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    Text { text: window.formatTime(seekBar.displayProgress * window.player.durationMs); color: window.mutedColor; font.pixelSize: 12 }
-                    Item { Layout.fillWidth: true }
-                    Text { text: window.formatTime(window.player.durationMs); color: window.mutedColor; font.pixelSize: 12 }
-                }
-
-                Item {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 60
-
-                    Row {
-                        id: transportGroup
-                        objectName: "transportGroup"
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 18
-                        TransportButton {
-                            text: "⏮"
-                            font.pixelSize: 21
-                            enabled: window.queueModel.currentIndex > 0 || window.player.positionMs > 4000
-                            Accessible.name: qsTr("Önceki")
-                            onClicked: window.player.previous()
-                        }
-                        RoundButton {
-                            id: playPauseButton
-                            width: 60; height: 60
-                            text: window.player.playbackStatus === "Playing" ? "Ⅱ" : "▶"
-                            font.pixelSize: 27
-                            Accessible.name: window.player.playbackStatus === "Playing" ? qsTr("Duraklat") : qsTr("Oynat")
-                            background: Rectangle {
-                                objectName: "playPauseBackground"
-                                radius: width / 2
-                                color: window.accentColor
-                            }
-                            contentItem: Item {
-                                Text {
-                                    anchors.centerIn: parent
-                                    anchors.horizontalCenterOffset: window.player.playbackStatus === "Playing" ? 0 : 2
-                                    text: playPauseButton.text
-                                    color: "#111117"
-                                    font: playPauseButton.font
-                                }
-                            }
-                            onClicked: window.player.playPause()
-                        }
-                        TransportButton {
-                            text: "⏭"
-                            font.pixelSize: 21
-                            enabled: window.queueModel.currentIndex + 1 < window.queueModel.count
-                            Accessible.name: qsTr("Sonraki")
-                            onClicked: window.player.next()
-                        }
-                    }
-                    Slider {
-                        id: volumeSlider
-                        objectName: "volumeSlider"
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 120
-                        visible: parent.width >= 440
-                        from: 0; to: 1; value: window.player.volume
-                        Accessible.name: qsTr("Ses")
-                        onMoved: window.player.volume = value
-                        background: Rectangle {
-                            x: volumeSlider.leftPadding
-                            y: volumeSlider.topPadding + volumeSlider.availableHeight / 2 - height / 2
-                            width: volumeSlider.availableWidth
-                            height: 4
-                            radius: 2
-                            color: Qt.rgba(1, 1, 1, 0.18)
-                            Rectangle {
-                                width: volumeSlider.visualPosition * parent.width
-                                height: parent.height
-                                radius: parent.radius
-                                color: window.accentColor
-                            }
-                        }
-                        handle: Rectangle {
-                            x: volumeSlider.leftPadding + volumeSlider.visualPosition * (volumeSlider.availableWidth - width)
-                            y: volumeSlider.topPadding + volumeSlider.availableHeight / 2 - height / 2
-                            implicitWidth: 16
-                            implicitHeight: 16
-                            radius: 8
-                            color: window.foregroundColor
-                            border.color: window.accentColor
-                            border.width: 2
-                        }
-                    }
-                }
-
-                Label {
-                    Layout.fillWidth: true
-                    visible: window.player.errorMessage.length > 0 || window.player.seekErrorMessage.length > 0
-                    text: window.player.errorMessage.length > 0 ? window.player.errorMessage : window.player.seekErrorMessage
-                    color: "#ff9b9b"
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                }
-
-                Item { Layout.fillHeight: true }
+                anchors.rightMargin: 0
+                enabled: window.currentPage === "nowPlaying"
+                visible: enabled || opacity > 0
+                opacity: enabled ? 1 : 0
+                player: window.player
+                queueModel: window.queueModel
+                foregroundColor: window.foregroundColor
+                mutedColor: window.mutedColor
+                accentColor: window.accentColor
+                secondaryAccentColor: window.secondaryAccentColor
+                animationMode: window.animationMode
+                visualQuality: window.visualQuality
+                collapseVisible: window.expandedFromBrowse
+                onCollapseRequested: window.collapseNowPlaying()
+                onQueueRequested: window.queueVisible = !window.queueVisible
+                onFullScreenRequested: window.visibility === Window.FullScreen ? window.showNormal() : window.showFullScreen()
+                Behavior on opacity { NumberAnimation { duration: window.motionDuration } }
             }
 
-            Rectangle {
+            Controls.StackView {
+                id: libraryStack
+                anchors.fill: parent
+                anchors.bottomMargin: window.currentPage !== "nowPlaying" ? 112 : 0
+                enabled: window.currentPage !== "nowPlaying"
+                visible: enabled || opacity > 0
+                opacity: enabled ? 1 : 0
+                initialItem: libraryPageComponent
+                clip: true
+
+                pushEnter: Transition {
+                    NumberAnimation { property: "opacity"; from: 0; to: 1; duration: window.motionDuration }
+                    NumberAnimation { property: "x"; from: 24; to: 0; duration: window.motionDuration; easing.type: Easing.OutCubic }
+                }
+                pushExit: Transition {
+                    NumberAnimation { property: "opacity"; from: 1; to: 0; duration: window.motionDuration }
+                }
+                popEnter: Transition {
+                    NumberAnimation { property: "opacity"; from: 0; to: 1; duration: window.motionDuration }
+                }
+                popExit: Transition {
+                    NumberAnimation { property: "opacity"; from: 1; to: 0; duration: window.motionDuration }
+                    NumberAnimation { property: "x"; from: 0; to: 24; duration: window.motionDuration; easing.type: Easing.InCubic }
+                }
+                Behavior on opacity { NumberAnimation { duration: window.motionDuration } }
+            }
+
+            MiniPlayer {
+                id: miniPlayer
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.leftMargin: Theme.space4
+                anchors.rightMargin: Theme.space4
+                anchors.bottomMargin: Theme.space4
+                enabled: window.currentPage !== "nowPlaying"
+                visible: enabled || opacity > 0
+                opacity: enabled ? 1 : 0
+                player: window.player
+                queueModel: window.queueModel
+                foregroundColor: window.foregroundColor
+                mutedColor: window.mutedColor
+                accentColor: window.accentColor
+                secondaryAccentColor: window.secondaryAccentColor
+                surfaceColor: window.visualQuality === 2 ? Theme.panel : window.backgroundColor
+                motionDuration: window.motionDuration
+                animationMode: window.animationMode
+                onExpandRequested: window.showNowPlaying(true)
+                onQueueRequested: window.queueVisible = !window.queueVisible
+            }
+
+            QueueDrawer {
+                id: queueDrawer
                 anchors.top: parent.top
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                width: window.currentPage === "nowPlaying" && window.queueVisible ? 340 : 0
-                color: Qt.rgba(0.03, 0.03, 0.045, 0.91)
-                border.color: Qt.rgba(1, 1, 1, 0.08)
-                clip: true
-                Behavior on width { NumberAnimation { duration: Math.min(180, window.transitionDuration); easing.type: Easing.OutCubic } }
+                anchors.margins: Theme.space3
+                width: window.effectiveQueueWidth
+                z: 20
+                player: window.player
+                queueModel: window.queueModel
+                foregroundColor: window.foregroundColor
+                mutedColor: window.mutedColor
+                accentColor: window.accentColor
+                motionDuration: window.motionDuration
+                opacity: window.queueVisible ? 1 : 0
+                enabled: window.queueVisible
+                visible: window.queueVisible || opacity > 0
+                open: window.queueVisible
+                transform: Translate {
+                    x: window.queueVisible ? 0 : queueDrawer.width + 28
+                    Behavior on x { NumberAnimation { duration: window.motionDuration; easing.type: Easing.OutCubic } }
+                }
+                Behavior on opacity { NumberAnimation { duration: window.motionDuration } }
+                onCloseRequested: window.queueVisible = false
+                onResizeRequested: width => window.queueWidth = Math.min(width, contentArea.width * 0.66)
+                onResizeFinished: window.saveWorkspace()
+                onCollapseRequested: {
+                    window.queueVisible = false
+                    window.queueWidth = 356
+                    window.saveWorkspace()
+                }
+                onSaveRequested: {
+                    queuePlaylistDialog.recordingId = -1
+                    queuePlaylistDialog.open()
+                }
+            }
 
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 20
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Label {
-                            Layout.fillWidth: true
-                            text: qsTr("Kuyruk")
-                            color: window.foregroundColor
-                            font.pixelSize: 21
-                            font.bold: true
-                        }
-                        ToolButton {
-                            text: qsTr("Kaydet")
-                            enabled: window.queueModel.count > 0 && window.libraryController.ready
-                            onClicked: queuePlaylistDialog.open()
-                            ToolTip.visible: hovered
-                            ToolTip.text: qsTr("Kuyruğu çalma listesi olarak kaydet")
-                        }
-                        ToolButton {
-                            text: qsTr("Temizle")
-                            enabled: window.queueModel.count > 0
-                            onClicked: window.player.clearQueue()
-                        }
-                    }
-                    ListView {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        model: window.queueModel
-                        spacing: 8
-                        clip: true
-                        delegate: Rectangle {
-                            id: queueDelegate
-                            required property int index
-                            required property string title
-                            required property string artist
-                            required property url coverUrl
-                            required property bool isCurrent
-                            width: ListView.view.width
-                            height: 66
-                            radius: 16
-                            color: queueDelegate.isCurrent ? Qt.rgba(window.accentColor.r, window.accentColor.g, window.accentColor.b, 0.18) : Qt.rgba(1, 1, 1, 0.035)
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.margins: 8
-                                Image { Layout.preferredWidth: 48; Layout.preferredHeight: 48; source: queueDelegate.coverUrl; fillMode: Image.PreserveAspectCrop }
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 2
-                                    Text { Layout.fillWidth: true; text: queueDelegate.title; color: window.foregroundColor; elide: Text.ElideRight; font.bold: queueDelegate.isCurrent }
-                                    Text { Layout.fillWidth: true; text: queueDelegate.artist; color: window.mutedColor; elide: Text.ElideRight; font.pixelSize: 12 }
-                                }
-                                ToolButton {
-                                    text: "↑"
-                                    enabled: queueDelegate.index > 0
-                                    onClicked: window.player.moveQueueIndex(queueDelegate.index, queueDelegate.index - 1)
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: qsTr("Yukarı taşı")
-                                }
-                                ToolButton {
-                                    text: "↓"
-                                    enabled: queueDelegate.index + 1 < window.queueModel.count
-                                    onClicked: window.player.moveQueueIndex(queueDelegate.index, queueDelegate.index + 1)
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: qsTr("Aşağı taşı")
-                                }
-                                ToolButton {
-                                    text: "×"
-                                    onClicked: window.player.removeQueueIndex(queueDelegate.index)
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: qsTr("Kuyruktan kaldır")
-                                }
-                            }
-                            TapHandler { onTapped: window.player.playIndex(queueDelegate.index) }
-                        }
-                    }
+            RoIconButton {
+                anchors.left: parent.left
+                anchors.bottom: parent.bottom
+                anchors.margins: Theme.space3
+                z: 30
+                visible: window.sidebarCollapsed
+                iconName: "sidebar-expand-right"
+                diameter: 42
+                foregroundColor: window.foregroundColor
+                accentColor: window.accentColor
+                Accessible.name: qsTr("Kenar çubuğunu göster")
+                onClicked: {
+                    window.sidebarCollapsed = false
+                    window.sidebarWidth = Math.max(232, window.sidebarWidth)
+                    window.saveWorkspace()
                 }
             }
 
             Item {
-                id: libraryPage
-                objectName: "libraryPage"
-                anchors.fill: parent
-                visible: window.currentPage === "library"
-
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 30
-                    spacing: 14
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Label {
-                            text: qsTr("YEREL KÜTÜPHANE")
-                            color: window.foregroundColor
-                            font.pixelSize: 22
-                            font.bold: true
-                            font.letterSpacing: 1.2
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                width: 12
+                z: 29
+                visible: window.sidebarCollapsed
+                property real dragOrigin: 0
+                DragHandler {
+                    target: null
+                    xAxis.enabled: true
+                    yAxis.enabled: false
+                    onActiveChanged: {
+                        if (!active && activeTranslation.x > 52) {
+                            window.sidebarCollapsed = false
+                            window.sidebarWidth = 232
+                            window.saveWorkspace()
                         }
-                        Item { Layout.fillWidth: true }
-                        BusyIndicator {
-                            running: window.libraryController.scanning
-                            visible: running
-                            implicitWidth: 30
-                            implicitHeight: 30
-                        }
-                        Button {
-                            text: qsTr("Yeniden tara")
-                            enabled: window.libraryController.ready && !window.libraryController.scanning
-                            onClicked: window.libraryController.rescan()
-                        }
-                        Button {
-                            text: qsTr("Klasör ekle")
-                            enabled: window.libraryController.ready
-                            onClicked: libraryFolderDialog.open()
-                        }
-                    }
-
-                    Flow {
-                        Layout.fillWidth: true
-                        spacing: 8
-                        Repeater {
-                            model: window.libraryController.roots
-                            delegate: Rectangle {
-                                id: rootChip
-                                required property var modelData
-                                width: rootContent.implicitWidth + 22
-                                height: 36
-                                radius: 12
-                                color: Qt.rgba(1, 1, 1, 0.06)
-                                Row {
-                                    id: rootContent
-                                    anchors.centerIn: parent
-                                    spacing: 8
-                                    CheckBox {
-                                        text: rootChip.modelData.path
-                                        checked: rootChip.modelData.enabled
-                                        onToggled: window.libraryController.setRootEnabled(rootChip.modelData.id, checked)
-                                    }
-                                    ToolButton {
-                                        text: qsTr("Hariç tut")
-                                        onClicked: {
-                                            window.pendingExclusionRootId = rootChip.modelData.id
-                                            exclusionFolderDialog.open()
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    TextField {
-                        id: librarySearch
-                        Layout.fillWidth: true
-                        visible: window.librarySection === 0 || window.librarySection === 4
-                        placeholderText: qsTr("Şarkı, sanatçı, albüm veya tür ara…")
-                        leftPadding: 14
-                        onTextEdited: searchDelay.restart()
-                        Timer {
-                            id: searchDelay
-                            interval: 180
-                            onTriggered: window.libraryModel.search = librarySearch.text
-                        }
-                    }
-
-                    TabBar {
-                        Layout.fillWidth: true
-                        currentIndex: window.librarySection
-                        onCurrentIndexChanged: window.librarySection = currentIndex
-                        TabButton { text: qsTr("Şarkılar") }
-                        TabButton { text: qsTr("Albümler") }
-                        TabButton { text: qsTr("Sanatçılar") }
-                        TabButton { text: qsTr("Türler") }
-                        TabButton { text: qsTr("Favoriler") }
-                        TabButton { text: qsTr("Listeler") }
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        visible: window.librarySection === 0 || window.librarySection === 4
-                        Label {
-                            text: qsTr("%1 parça").arg(window.libraryModel.count)
-                            color: window.mutedColor
-                        }
-                        Item { Layout.fillWidth: true }
-                        ComboBox {
-                            model: [qsTr("Başlığa göre"), qsTr("Son çalınan"), qsTr("En çok çalınan")]
-                            onCurrentIndexChanged: window.libraryModel.sortMode = currentIndex === 1
-                                                       ? "recent" : (currentIndex === 2 ? "mostPlayed" : "title")
-                        }
-                        Button {
-                            text: qsTr("Tümünü oynat")
-                            enabled: window.libraryModel.count > 0
-                            onClicked: window.libraryController.playAll()
-                        }
-                    }
-
-                    StackLayout {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        currentIndex: window.librarySection
-
-                        ListView {
-                            id: songList
-                            model: window.libraryModel
-                            clip: true
-                            spacing: 6
-                            delegate: libraryTrackDelegate
-                            Label {
-                                anchors.centerIn: parent
-                                visible: songList.count === 0
-                                text: qsTr("Henüz parça yok. Bir müzik klasörü ekleyerek başlayabilirsin.")
-                                color: window.mutedColor
-                            }
-                        }
-
-                        GridView {
-                            model: window.libraryController.albums
-                            clip: true
-                            cellWidth: 210
-                            cellHeight: 96
-                            delegate: collectionDelegate
-                            property string collectionKind: "album"
-                        }
-
-                        GridView {
-                            model: window.libraryController.artists
-                            clip: true
-                            cellWidth: 210
-                            cellHeight: 96
-                            delegate: collectionDelegate
-                            property string collectionKind: "artist"
-                        }
-
-                        GridView {
-                            model: window.libraryController.genres
-                            clip: true
-                            cellWidth: 210
-                            cellHeight: 96
-                            delegate: collectionDelegate
-                            property string collectionKind: "genre"
-                        }
-
-                        ListView {
-                            id: favoriteList
-                            model: window.libraryModel
-                            clip: true
-                            spacing: 6
-                            delegate: libraryTrackDelegate
-                            Label {
-                                anchors.centerIn: parent
-                                visible: favoriteList.count === 0
-                                text: qsTr("Henüz favori parça yok.")
-                                color: window.mutedColor
-                            }
-                        }
-
-                        GridView {
-                            model: window.libraryController.playlists
-                            clip: true
-                            cellWidth: 230
-                            cellHeight: 104
-                            delegate: Rectangle {
-                                id: playlistCard
-                                required property var modelData
-                                width: 216
-                                height: 90
-                                radius: 16
-                                color: Qt.rgba(1, 1, 1, 0.065)
-                                border.color: Qt.rgba(1, 1, 1, 0.10)
-                                Column {
-                                    anchors.centerIn: parent
-                                    spacing: 6
-                                    Text { text: playlistCard.modelData.name; color: window.foregroundColor; font.bold: true; font.pixelSize: 16 }
-                                    Text { text: qsTr("%1 parça").arg(playlistCard.modelData.count); color: window.mutedColor }
-                                }
-                                ToolButton {
-                                    anchors.top: parent.top
-                                    anchors.right: parent.right
-                                    text: "×"
-                                    Accessible.name: qsTr("Çalma listesini sil")
-                                    onClicked: window.libraryController.deletePlaylist(playlistCard.modelData.id)
-                                }
-                                TapHandler { onDoubleTapped: window.libraryController.playPlaylist(playlistCard.modelData.id) }
-                            }
-                            footer: Button {
-                                text: qsTr("+ Yeni çalma listesi")
-                                onClicked: playlistDialog.open()
-                            }
-                        }
-                    }
-
-                    Label {
-                        Layout.fillWidth: true
-                        text: window.libraryController.errorMessage.length > 0
-                              ? window.libraryController.errorMessage
-                              : window.libraryController.statusMessage
-                        color: window.libraryController.errorMessage.length > 0 ? "#ff9b9b" : window.mutedColor
-                        wrapMode: Text.Wrap
                     }
                 }
+                HoverHandler { cursorShape: Qt.SizeHorCursor }
             }
         }
     }
 
     Component {
-        id: libraryTrackDelegate
-        Rectangle {
-            id: trackDelegate
-            required property int index
-            required property string title
-            required property string artist
-            required property string album
-            required property string genre
-            required property url coverUrl
-            required property bool favorite
-            required property double durationMs
-            width: ListView.view.width
-            height: 68
-            radius: 14
-            color: trackTap.hovered ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(1, 1, 1, 0.045)
-            RowLayout {
-                anchors.fill: parent
-                anchors.margins: 8
-                Image {
-                    Layout.preferredWidth: 50
-                    Layout.preferredHeight: 50
-                    source: trackDelegate.coverUrl
-                    fillMode: Image.PreserveAspectCrop
-                }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 2
-                    Text { Layout.fillWidth: true; text: trackDelegate.title; color: window.foregroundColor; font.bold: true; elide: Text.ElideRight }
-                    Text {
-                        Layout.fillWidth: true
-                        text: [trackDelegate.artist, trackDelegate.album, trackDelegate.genre].filter(value => value.length > 0).join("  ·  ")
-                        color: window.mutedColor
-                        font.pixelSize: 12
-                        elide: Text.ElideRight
-                    }
-                }
-                Text { text: window.formatTime(trackDelegate.durationMs); color: window.mutedColor }
-                ToolButton {
-                    text: trackDelegate.favorite ? "♥" : "♡"
-                    Accessible.name: trackDelegate.favorite ? qsTr("Favoriden çıkar") : qsTr("Favoriye ekle")
-                    onClicked: window.libraryController.toggleFavorite(trackDelegate.index)
-                }
-                ToolButton {
-                    text: "+"
-                    Accessible.name: qsTr("Kuyruğa ekle")
-                    onClicked: window.libraryController.addTrackToQueue(trackDelegate.index)
-                }
-                ToolButton {
-                    text: "⋮"
-                    Accessible.name: qsTr("Çalma listesine ekle")
-                    onClicked: playlistMenu.open()
-                    Menu {
-                        id: playlistMenu
-                        Repeater {
-                            model: window.libraryController.playlists
-                            delegate: MenuItem {
-                                required property var modelData
-                                text: modelData.name
-                                onTriggered: window.libraryController.addTrackToPlaylist(
-                                                 trackDelegate.index, modelData.id)
-                            }
-                        }
-                        MenuSeparator { visible: window.libraryController.playlists.length > 0 }
-                        MenuItem {
-                            text: qsTr("Yeni liste oluştur…")
-                            onTriggered: playlistDialog.open()
-                        }
-                    }
-                }
+        id: libraryPageComponent
+        LibraryPage {
+            libraryController: window.libraryController
+            libraryModel: window.libraryModel
+            foregroundColor: window.foregroundColor
+            mutedColor: window.mutedColor
+            accentColor: window.accentColor
+            section: window.librarySection
+            onSectionRequested: section => {
+                window.librarySection = section
+                if (window.currentPage === "library" || window.currentPage === "playlists")
+                    window.currentPage = section === 5 ? "playlists" : "library"
             }
-            HoverHandler { id: trackTap }
-            TapHandler { onDoubleTapped: window.libraryController.playTrack(trackDelegate.index) }
+            onPlaylistOpened: (playlistId, playlistName, coverKey) => window.openPlaylist(playlistId, playlistName, coverKey)
+            onCollectionOpened: (collectionKind, collectionName) =>
+                window.openCollection(collectionKind, collectionName)
+            onPlaylistCoverRequested: (playlistId, coverKey) => {
+                window.pendingCoverTarget = null
+                coverDialog.playlistId = playlistId
+                coverDialog.selectedKey = coverKey
+                coverDialog.open()
+            }
+            onPlaylistCreateRequested: recordingId => {
+                playlistDialog.recordingId = recordingId
+                playlistDialog.open()
+            }
+            onPlaylistAddRequested: (recordingId, playlistId, playlistName) =>
+                window.requestPlaylistAddition(recordingId, playlistId, playlistName)
+            onPlaylistDeleteRequested: (playlistId, playlistName) => {
+                window.pendingDeletePlaylistId = playlistId
+                window.pendingDeletePlaylistName = playlistName
+                deletePlaylistDialog.open()
+            }
         }
     }
 
     Component {
-        id: collectionDelegate
-        Rectangle {
-            id: collectionCard
-            required property var modelData
-            width: 196
-            height: 82
-            radius: 16
-            color: Qt.rgba(1, 1, 1, 0.065)
-            border.color: Qt.rgba(1, 1, 1, 0.10)
-            Column {
-                anchors.centerIn: parent
-                width: parent.width - 24
-                spacing: 5
-                Text { width: parent.width; text: collectionCard.modelData.name; color: window.foregroundColor; font.bold: true; elide: Text.ElideRight }
-                Text { text: qsTr("%1 parça").arg(collectionCard.modelData.count); color: window.mutedColor; font.pixelSize: 12 }
+        id: playlistPageComponent
+        PlaylistDetailPage {
+            libraryController: window.libraryController
+            foregroundColor: window.foregroundColor
+            mutedColor: window.mutedColor
+            accentColor: window.accentColor
+            onBackRequested: libraryStack.pop()
+            onCoverRequested: (playlistId, coverKey) => {
+                window.pendingCoverTarget = libraryStack.currentItem
+                coverDialog.playlistId = playlistId
+                coverDialog.selectedKey = coverKey
+                coverDialog.open()
             }
-            TapHandler {
-                onDoubleTapped: window.libraryController.playCollection(
-                                     window.librarySection === 1 ? "album"
-                                         : (window.librarySection === 2 ? "artist" : "genre"),
-                                     collectionCard.modelData.name)
+            onAddTracksRequested: (playlistId, playlistName) => {
+                libraryStack.push(playlistAddTracksPageComponent, {
+                    "playlistId": playlistId,
+                    "playlistName": playlistName
+                })
+            }
+        }
+    }
+
+    Component {
+        id: collectionPageComponent
+        CollectionDetailPage {
+            libraryController: window.libraryController
+            foregroundColor: window.foregroundColor
+            mutedColor: window.mutedColor
+            accentColor: window.accentColor
+            onBackRequested: libraryStack.pop()
+        }
+    }
+
+    Component {
+        id: playlistAddTracksPageComponent
+        PlaylistAddTracksPage {
+            libraryController: window.libraryController
+            foregroundColor: window.foregroundColor
+            mutedColor: window.mutedColor
+            accentColor: window.accentColor
+            onBackRequested: libraryStack.pop()
+            onTracksAdded: libraryStack.pop()
+        }
+    }
+
+    Component {
+        id: settingsPageComponent
+        SettingsPage {
+            libraryController: window.libraryController
+            player: window.player
+            audioOutputs: window.audioOutputs
+            foregroundColor: window.foregroundColor
+            mutedColor: window.mutedColor
+            accentColor: window.accentColor
+            animationMode: window.animationMode
+            visualQuality: window.visualQuality
+            onAddFolderRequested: libraryFolderDialog.open()
+            onOpenFilesRequested: fileDialog.open()
+            onExclusionRequested: rootId => {
+                window.pendingExclusionRootId = rootId
+                exclusionFolderDialog.open()
+            }
+            onAnimationModeRequested: mode => {
+                window.animationMode = mode
+                window.appSettings.saveAppearance(window.animationMode, window.visualQuality)
+            }
+            onVisualQualityRequested: quality => {
+                window.visualQuality = quality
+                window.appSettings.saveAppearance(window.animationMode, window.visualQuality)
             }
         }
     }
@@ -920,5 +614,7 @@ Kirigami.ApplicationWindow {
     Shortcut { sequence: "Space"; onActivated: window.player.playPause() }
     Shortcut { sequence: "Ctrl+Right"; onActivated: window.player.next() }
     Shortcut { sequence: "Ctrl+Left"; onActivated: window.player.previous() }
-    Shortcut { sequence: "Ctrl+L"; onActivated: { window.currentPage = "library"; librarySearch.forceActiveFocus() } }
+    Shortcut { sequence: "Ctrl+L"; onActivated: window.showLibraryRoot() }
+    Shortcut { sequence: "Ctrl+Up"; onActivated: window.showNowPlaying(false) }
+    Shortcut { sequence: "Escape"; enabled: window.queueVisible; onActivated: window.queueVisible = false }
 }

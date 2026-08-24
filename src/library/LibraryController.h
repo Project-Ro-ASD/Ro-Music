@@ -26,6 +26,7 @@ class LibraryController final : public QObject
     Q_PROPERTY(QVariantList artists READ artists NOTIFY collectionsChanged)
     Q_PROPERTY(QVariantList genres READ genres NOTIFY collectionsChanged)
     Q_PROPERTY(QVariantList playlists READ playlists NOTIFY collectionsChanged)
+    Q_PROPERTY(QVariantList playlistCovers READ playlistCovers CONSTANT)
     Q_PROPERTY(QVariantList roots READ roots NOTIFY collectionsChanged)
 
 public:
@@ -43,6 +44,7 @@ public:
     QVariantList artists() const;
     QVariantList genres() const;
     QVariantList playlists() const;
+    QVariantList playlistCovers() const;
     QVariantList roots() const;
 
     Q_INVOKABLE bool addLibraryFolder(const QUrl &folder);
@@ -54,11 +56,26 @@ public:
     Q_INVOKABLE bool addTrackToQueue(int row);
     Q_INVOKABLE bool playAll();
     Q_INVOKABLE bool playCollection(const QString &kind, const QString &name);
+    Q_INVOKABLE QVariantList collectionTracks(const QString &kind, const QString &name);
+    Q_INVOKABLE bool playCollectionRecording(const QString &kind, const QString &name,
+                                              qint64 recordingId);
     Q_INVOKABLE bool toggleFavorite(int row);
     Q_INVOKABLE qint64 createPlaylist(const QString &name);
+    Q_INVOKABLE qint64 createPlaylistWithRecording(const QString &name, qint64 recordingId);
     Q_INVOKABLE bool deletePlaylist(qint64 playlistId);
     Q_INVOKABLE bool addTrackToPlaylist(int row, qint64 playlistId);
+    Q_INVOKABLE bool addRecordingToPlaylist(qint64 recordingId, qint64 playlistId);
+    Q_INVOKABLE QVariantList playlistSelectionTracks(qint64 playlistId);
+    Q_INVOKABLE bool addRecordingsToPlaylist(qint64 playlistId,
+                                              const QVariantList &recordingIds);
+    Q_INVOKABLE bool playlistContainsRecording(qint64 playlistId, qint64 recordingId);
+    Q_INVOKABLE QVariantList playlistTracks(qint64 playlistId);
+    Q_INVOKABLE bool removePlaylistTrack(qint64 playlistId, int position);
+    Q_INVOKABLE bool togglePlaylistTrackFavorite(qint64 playlistId, int position);
+    Q_INVOKABLE bool playPlaylistTrack(qint64 playlistId, int position);
     Q_INVOKABLE bool playPlaylist(qint64 playlistId);
+    Q_INVOKABLE bool shufflePlaylist(qint64 playlistId);
+    Q_INVOKABLE bool setPlaylistCover(qint64 playlistId, const QString &coverKey);
     Q_INVOKABLE bool saveQueueAsPlaylist(const QString &name);
     Q_INVOKABLE void savePlaybackState();
 
@@ -74,8 +91,13 @@ private:
     void updateScannerConfiguration();
     void refreshCollections();
     void setError(const QString &message);
-    bool playRecords(const QVector<LibraryTrackRecord> &records);
+    bool playRecords(const QVector<LibraryTrackRecord> &records, int startIndex = 0);
+    QVector<LibraryTrackRecord> recordsForCollection(const QString &kind,
+                                                     const QString &name);
     void countCurrentPlaybackIfNeeded();
+    void updateAutomaticPlaylistCover(qint64 playlistId);
+    QString recommendedPlaylistCover(qint64 playlistId,
+                                     const QVector<LibraryTrackRecord> &records) const;
 
     PlaybackController *m_player = nullptr;
     QueueModel *m_queue = nullptr;

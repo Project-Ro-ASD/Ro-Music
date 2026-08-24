@@ -2,6 +2,7 @@
 #include "QueueModel.h"
 
 #include <algorithm>
+#include <random>
 #include <utility>
 
 namespace RoMusic {
@@ -150,6 +151,44 @@ bool QueueModel::moveTrack(int from, int to)
         emit currentIndexChanged();
     }
     emit dataChanged(index(std::min(from, to)), index(std::max(from, to)), {IsCurrentRole});
+    emit orderChanged();
+    return true;
+}
+
+bool QueueModel::shuffleAfterCurrent(quint32 seed)
+{
+    const int first = std::max(0, m_currentIndex + 1);
+    if(m_tracks.size() - first < 2) {
+        return false;
+    }
+
+    beginResetModel();
+    std::mt19937 generator(seed);
+    std::shuffle(m_tracks.begin() + first, m_tracks.end(), generator);
+    endResetModel();
+    emit orderChanged();
+    return true;
+}
+
+bool QueueModel::clearAfterCurrent()
+{
+    if(m_currentIndex < 0) {
+        if(m_tracks.isEmpty()) {
+            return false;
+        }
+        clear();
+        return true;
+    }
+
+    const int first = m_currentIndex + 1;
+    if(first >= m_tracks.size()) {
+        return false;
+    }
+    const int last = m_tracks.size() - 1;
+    beginRemoveRows({}, first, last);
+    m_tracks.erase(m_tracks.begin() + first, m_tracks.end());
+    endRemoveRows();
+    emit countChanged();
     return true;
 }
 

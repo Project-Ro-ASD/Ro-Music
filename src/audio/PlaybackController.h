@@ -38,8 +38,33 @@ class PlaybackController final : public QObject
     Q_PROPERTY(bool seekInProgress READ seekInProgress NOTIFY seekInProgressChanged)
     Q_PROPERTY(QString seekErrorMessage READ seekErrorMessage NOTIFY seekErrorMessageChanged)
     Q_PROPERTY(bool gaplessPending READ gaplessPending NOTIFY gaplessPendingChanged)
+    Q_PROPERTY(bool shuffleEnabled READ shuffleEnabled WRITE setShuffleEnabled NOTIFY shuffleEnabledChanged)
+    Q_PROPERTY(int repeatMode READ repeatMode WRITE setRepeatMode NOTIFY repeatModeChanged)
+    Q_PROPERTY(bool canGoNext READ canGoNext NOTIFY navigationChanged)
+    Q_PROPERTY(bool canGoPrevious READ canGoPrevious NOTIFY navigationChanged)
+    Q_PROPERTY(QString audioOutputDeviceId READ audioOutputDeviceId NOTIFY audioOutputDeviceChanged)
+    Q_PROPERTY(QString sourceAudioDescription READ sourceAudioDescription NOTIFY audioDiagnosticsChanged)
+    Q_PROPERTY(QString outputAudioDescription READ outputAudioDescription NOTIFY audioDiagnosticsChanged)
+    Q_PROPERTY(QString audioDiagnosticError READ audioDiagnosticError NOTIFY audioDiagnosticsChanged)
+    Q_PROPERTY(int replayGainMode READ replayGainMode NOTIFY replayGainModeChanged)
+    Q_PROPERTY(bool replayGainAvailable READ replayGainAvailable CONSTANT)
+    Q_PROPERTY(QString replayGainDescription READ replayGainDescription NOTIFY audioDiagnosticsChanged)
 
 public:
+    enum RepeatMode {
+        RepeatOff = 0,
+        RepeatTrack = 1,
+        RepeatQueue = 2,
+    };
+    Q_ENUM(RepeatMode)
+
+    enum ReplayGainMode {
+        ReplayGainOff = 0,
+        ReplayGainTrack = 1,
+        ReplayGainAlbum = 2,
+    };
+    Q_ENUM(ReplayGainMode)
+
     enum class State {
         Idle,
         Loading,
@@ -71,9 +96,23 @@ public:
     bool seekInProgress() const;
     QString seekErrorMessage() const;
     bool gaplessPending() const;
+    bool shuffleEnabled() const;
+    void setShuffleEnabled(bool enabled);
+    int repeatMode() const;
+    void setRepeatMode(int mode);
+    bool canGoNext() const;
+    bool canGoPrevious() const;
     QString currentTrackId() const;
     QUrl currentUrl() const;
     QueueModel *queue() const;
+    QString audioOutputDeviceId() const;
+    QString sourceAudioDescription() const;
+    QString outputAudioDescription() const;
+    QString audioDiagnosticError() const;
+    int replayGainMode() const;
+    bool replayGainAvailable() const;
+    QString replayGainDescription() const;
+    Q_INVOKABLE bool setReplayGainMode(int mode);
 
     Q_INVOKABLE void addFiles(const QList<QUrl> &urls, bool playNow = true);
     Q_INVOKABLE void play();
@@ -86,9 +125,13 @@ public:
     Q_INVOKABLE void removeQueueIndex(int index);
     Q_INVOKABLE void moveQueueIndex(int from, int to);
     Q_INVOKABLE void clearQueue();
+    Q_INVOKABLE void reshuffleUpcoming();
+    Q_INVOKABLE void cycleRepeatMode();
     Q_INVOKABLE bool seekMs(qint64 milliseconds);
     Q_INVOKABLE bool seekFraction(double fraction);
     Q_INVOKABLE void openUri(const QUrl &url);
+    Q_INVOKABLE bool setAudioOutputDevice(const QString &deviceId);
+    Q_INVOKABLE void handleSystemSleep(bool sleeping);
     void restoreQueue(QVector<Track> tracks, int currentIndex, qint64 positionMs, double volume);
 
 signals:
@@ -103,13 +146,21 @@ signals:
     void seekInProgressChanged();
     void seekErrorMessageChanged();
     void gaplessPendingChanged(bool pending);
+    void shuffleEnabledChanged();
+    void repeatModeChanged();
+    void navigationChanged();
+    void audioOutputDeviceChanged();
+    void audioDiagnosticsChanged();
+    void replayGainModeChanged();
     void seeked(qint64 positionUs);
     void seekFinished(qint64 requestedMs, qint64 actualMs, bool success);
     void raiseRequested();
 
 private:
     static void aboutToFinish(GstElement *playbin, PlaybackController *self);
-    static GstElement *createAnalysisFilter();
+    static GstElement *createAudioFilter(ReplayGainMode mode);
+    GstElement *createAudioSink(const QString &deviceId) const;
+    bool applyAudioOutputDevice(const QString &deviceId, bool forceReload);
     void processBus();
     void handleMessage(GstMessage *message);
     void loadCurrent(bool startPlaying);
@@ -122,10 +173,14 @@ private:
     bool clearGaplessPending();
     void updateCurrentTrack();
     void updatePosition();
+    void stabilizeQueuedTransition();
     void resetEmptyQueue();
     void setState(State state);
     void setError(QString message);
     void setAmplitude(double value);
+    void clearAudioDiagnostics();
+    void updateSourceDiagnostics(GstMessage *message);
+    void updateOutputDiagnostics();
 
     QueueModel *m_queue = nullptr;
     GstElement *m_playbin = nullptr;
@@ -153,6 +208,27 @@ private:
     qint64 m_queuedSeekMs = -1;
     QElapsedTimer m_seekTimer;
     qint64 m_restoreSeekMs = -1;
+    bool m_pauseAfterRestoreSeek = false;
+    bool m_shuffleEnabled = false;
+    RepeatMode m_repeatMode = RepeatOff;
+    QString m_audioSinkFactory;
+    QString m_audioOutputDeviceId;
+    QString m_audioCodec;
+    QString m_audioOutputFormat;
+    QString m_audioSinkName;
+    QString m_audioDiagnosticError;
+    int m_audioBitrateKbps = 0;
+    int m_audioSourceRate = 0;
+    int m_audioSourceChannels = 0;
+    int m_audioOutputRate = 0;
+    int m_audioOutputChannels = 0;
+    bool m_resumeAfterSystemSleep = false;
+    ReplayGainMode m_replayGainMode = ReplayGainOff;
+    bool m_replayGainAvailable = false;
+    bool m_trackReplayGainTagged = false;
+    bool m_albumReplayGainTagged = false;
+    bool m_trackR128Tagged = false;
+    bool m_albumR128Tagged = false;
 };
 
 } // namespace RoMusic

@@ -2,6 +2,7 @@
 #include "MprisService.h"
 
 #include "audio/PlaybackController.h"
+#include "integrations/MprisTrackId.h"
 #include "library/QueueModel.h"
 
 #include <QCoreApplication>
@@ -68,6 +69,8 @@ class PlayerAdaptor final : public QDBusAbstractAdaptor
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "org.mpris.MediaPlayer2.Player")
     Q_PROPERTY(QString PlaybackStatus READ playbackStatus)
+    Q_PROPERTY(QString LoopStatus READ loopStatus WRITE setLoopStatus)
+    Q_PROPERTY(bool Shuffle READ shuffle WRITE setShuffle)
     Q_PROPERTY(double Rate READ rate WRITE setRate)
     Q_PROPERTY(QVariantMap Metadata READ metadata)
     Q_PROPERTY(double Volume READ volume WRITE setVolume)
@@ -89,6 +92,29 @@ public:
     }
 
     QString playbackStatus() const { return m_service->player()->playbackStatus(); }
+    QString loopStatus() const
+    {
+        switch(m_service->player()->repeatMode()) {
+        case PlaybackController::RepeatTrack:
+            return QStringLiteral("Track");
+        case PlaybackController::RepeatQueue:
+            return QStringLiteral("Playlist");
+        default:
+            return QStringLiteral("None");
+        }
+    }
+    void setLoopStatus(const QString &status)
+    {
+        if(status == QStringLiteral("Track")) {
+            m_service->player()->setRepeatMode(PlaybackController::RepeatTrack);
+        } else if(status == QStringLiteral("Playlist")) {
+            m_service->player()->setRepeatMode(PlaybackController::RepeatQueue);
+        } else if(status == QStringLiteral("None")) {
+            m_service->player()->setRepeatMode(PlaybackController::RepeatOff);
+        }
+    }
+    bool shuffle() const { return m_service->player()->shuffleEnabled(); }
+    void setShuffle(bool enabled) { m_service->player()->setShuffleEnabled(enabled); }
     double rate() const { return 1.0; }
     void setRate(double value) { Q_UNUSED(value) }
     QVariantMap metadata() const { return m_service->metadata(); }
@@ -99,10 +125,9 @@ public:
     double maximumRate() const { return 1.0; }
     bool canGoNext() const
     {
-        const auto *queue = m_service->player()->queue();
-        return queue->currentIndex() + 1 < queue->count();
+        return m_service->player()->canGoNext();
     }
-    bool canGoPrevious() const { return m_service->player()->queue()->currentIndex() > 0; }
+    bool canGoPrevious() const { return m_service->player()->canGoPrevious(); }
     bool canPlay() const { return m_service->player()->queue()->count() > 0; }
     bool canPause() const { return canPlay(); }
     bool canSeek() const { return m_service->player()->durationMs() > 0; }
@@ -117,12 +142,22 @@ public slots:
     void Play() { m_service->player()->play(); }
     void Seek(qlonglong offset)
     {
-        m_service->player()->seekMs(m_service->player()->positionMs() + offset / 1000);
+        const auto decision = decideMprisRelativeSeek(m_service->player()->positionMs(),
+                                                      m_service->player()->durationMs(),
+                                                      offset);
+        if(decision.action == MprisSeekAction::Next) {
+            m_service->player()->next();
+        } else if(decision.action == MprisSeekAction::Seek) {
+            m_service->player()->seekMs(decision.targetMs);
+        }
     }
     void SetPosition(const QDBusObjectPath &trackId, qlonglong position)
     {
-        if(trackId.path() == m_service->trackObjectPath()) {
-            m_service->player()->seekMs(position / 1000);
+        const auto decision = decideMprisSetPosition(trackId.path() == m_service->trackObjectPath(),
+                                                    m_service->player()->durationMs(),
+                                                    position);
+        if(decision.action == MprisSeekAction::Seek) {
+            m_service->player()->seekMs(decision.targetMs);
         }
     }
     void OpenUri(const QString &uri)
@@ -159,8 +194,8 @@ MprisService::MprisService(PlaybackController *player, QObject *parent)
     connect(m_player, &PlaybackController::currentTrackChanged, this, [this] {
         notifyPlayer({
             {QStringLiteral("Metadata"), metadata()},
-            {QStringLiteral("CanGoNext"), m_player->queue()->currentIndex() + 1 < m_player->queue()->count()},
-            {QStringLiteral("CanGoPrevious"), m_player->queue()->currentIndex() > 0},
+            {QStringLiteral("CanGoNext"), m_player->canGoNext()},
+            {QStringLiteral("CanGoPrevious"), m_player->canGoPrevious()},
             {QStringLiteral("CanPlay"), m_player->queue()->count() > 0},
             {QStringLiteral("CanPause"), m_player->queue()->count() > 0},
             {QStringLiteral("CanSeek"), m_player->durationMs() > 0},
@@ -169,9 +204,28 @@ MprisService::MprisService(PlaybackController *player, QObject *parent)
     connect(m_player, &PlaybackController::volumeChanged, this, [this] {
         notifyPlayer({{QStringLiteral("Volume"), m_player->volume()}});
     });
+    connect(m_player, &PlaybackController::shuffleEnabledChanged, this, [this] {
+        notifyPlayer({{QStringLiteral("Shuffle"), m_player->shuffleEnabled()}});
+    });
+    connect(m_player, &PlaybackController::repeatModeChanged, this, [this] {
+        QString loopStatus = QStringLiteral("None");
+        if(m_player->repeatMode() == PlaybackController::RepeatTrack) {
+            loopStatus = QStringLiteral("Track");
+        } else if(m_player->repeatMode() == PlaybackController::RepeatQueue) {
+            loopStatus = QStringLiteral("Playlist");
+        }
+        notifyPlayer({{QStringLiteral("LoopStatus"), loopStatus},
+                      {QStringLiteral("CanGoNext"), m_player->canGoNext()},
+                      {QStringLiteral("CanGoPrevious"), m_player->canGoPrevious()}});
+    });
+    connect(m_player, &PlaybackController::navigationChanged, this, [this] {
+        notifyPlayer({{QStringLiteral("CanGoNext"), m_player->canGoNext()},
+                      {QStringLiteral("CanGoPrevious"), m_player->canGoPrevious()}});
+    });
     connect(m_player->queue(), &QueueModel::countChanged, this, [this] {
         notifyPlayer({
-            {QStringLiteral("CanGoNext"), m_player->queue()->currentIndex() + 1 < m_player->queue()->count()},
+            {QStringLiteral("CanGoNext"), m_player->canGoNext()},
+            {QStringLiteral("CanGoPrevious"), m_player->canGoPrevious()},
             {QStringLiteral("CanPlay"), m_player->queue()->count() > 0},
             {QStringLiteral("CanPause"), m_player->queue()->count() > 0},
         });
@@ -193,9 +247,7 @@ PlaybackController *MprisService::player() const { return m_player; }
 
 QString MprisService::trackObjectPath() const
 {
-    const QString id = m_player->currentTrackId();
-    return id.isEmpty() ? QStringLiteral("/org/mpris/MediaPlayer2/TrackList/NoTrack")
-                        : QStringLiteral("/org/roasd/RoMusic/track/") + id;
+    return mprisTrackObjectPath(m_player->currentTrackId());
 }
 
 QVariantMap MprisService::metadata() const

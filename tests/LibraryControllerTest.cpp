@@ -71,6 +71,18 @@ void LibraryControllerTest::exposesCollectionsAndPersistsUserState()
     QCOMPARE(controller.albums().size(), 1);
     QCOMPARE(controller.artists().size(), 2);
     QCOMPARE(controller.genres().size(), 2);
+    const auto albumTracks = controller.collectionTracks(QStringLiteral("album"),
+                                                          QStringLiteral("Albüm"));
+    QCOMPARE(albumTracks.size(), 1);
+    QCOMPARE(albumTracks.constFirst().toMap().value(QStringLiteral("title")).toString(),
+             QStringLiteral("Şarkı"));
+    QCOMPARE(albumTracks.constFirst().toMap().value(QStringLiteral("artists")).toStringList(),
+             QStringList({QStringLiteral("Sanatçı"), QStringLiteral("Konuk")}));
+    const qint64 collectionRecordingId = albumTracks.constFirst().toMap()
+                                              .value(QStringLiteral("recordingId")).toLongLong();
+    QVERIFY(controller.playCollectionRecording(QStringLiteral("artist"),
+                                                QStringLiteral("Sanatçı"),
+                                                collectionRecordingId));
 
     QVERIFY(controller.toggleFavorite(0));
     model->setFavoritesOnly(true);
@@ -79,17 +91,46 @@ void LibraryControllerTest::exposesCollectionsAndPersistsUserState()
 
     const qint64 playlistId = controller.createPlaylist(QStringLiteral("Test Listesi"));
     QVERIFY(playlistId > 0);
+    const auto availableTracks = controller.playlistSelectionTracks(playlistId);
+    QCOMPARE(availableTracks.size(), 1);
+    QVERIFY(!availableTracks.constFirst().toMap().value(QStringLiteral("alreadyIncluded")).toBool());
     QVERIFY(controller.addTrackToPlaylist(0, playlistId));
     QCOMPARE(controller.playlists().constFirst().toMap().value(QStringLiteral("count")).toInt(), 1);
+    const QString automaticCover = controller.playlists().constFirst().toMap()
+                                       .value(QStringLiteral("coverKey")).toString();
+    QVERIFY(QStringList({QStringLiteral("guitar"), QStringLiteral("drums"),
+                         QStringLiteral("vinyl")}).contains(automaticCover));
+    QVERIFY(controller.setPlaylistCover(playlistId, QStringLiteral("cassette")));
+    QCOMPARE(controller.playlists().constFirst().toMap().value(QStringLiteral("coverKey")).toString(),
+             QStringLiteral("cassette"));
+    const auto playlistTracks = controller.playlistTracks(playlistId);
+    QCOMPARE(playlistTracks.size(), 1);
+    const qint64 recordingId = playlistTracks.constFirst().toMap().value(QStringLiteral("recordingId")).toLongLong();
+    QVERIFY(controller.playlistContainsRecording(playlistId, recordingId));
+    const auto includedTracks = controller.playlistSelectionTracks(playlistId);
+    QVERIFY(includedTracks.constFirst().toMap().value(QStringLiteral("alreadyIncluded")).toBool());
+    const qint64 bulkPlaylistId = controller.createPlaylist(QStringLiteral("Toplu Seçim"));
+    QVERIFY(bulkPlaylistId > 0);
+    QVERIFY(controller.addRecordingsToPlaylist(bulkPlaylistId, QVariantList{recordingId}));
+    QCOMPARE(controller.playlistTracks(bulkPlaylistId).size(), 1);
+    const qint64 selectedPlaylistId = controller.createPlaylistWithRecording(
+        QStringLiteral("Seçili Parça"), recordingId);
+    QVERIFY(selectedPlaylistId > 0);
+    QCOMPARE(controller.playlistTracks(selectedPlaylistId).size(), 1);
+    QVERIFY(controller.togglePlaylistTrackFavorite(playlistId, 0));
+    QVERIFY(controller.playPlaylistTrack(playlistId, 0));
+    QCOMPARE(queue.count(), 1);
+    QVERIFY(controller.removePlaylistTrack(playlistId, 0));
+    QCOMPARE(controller.playlistTracks(playlistId).size(), 0);
 
     QVERIFY(controller.playTrack(0));
     QCOMPARE(queue.count(), 1);
     QCOMPARE(queue.trackAt(0)->palette.value(QStringLiteral("accent")).value<QColor>(),
              QColor(QStringLiteral("#ff6688")));
     QVERIFY(controller.saveQueueAsPlaylist(QStringLiteral("Kuyruktan Liste")));
-    QCOMPARE(controller.playlists().size(), 2);
+    QCOMPARE(controller.playlists().size(), 4);
     QVERIFY(controller.deletePlaylist(playlistId));
-    QCOMPARE(controller.playlists().size(), 1);
+    QCOMPARE(controller.playlists().size(), 3);
     player.setVolume(0.55);
     controller.savePlaybackState();
 

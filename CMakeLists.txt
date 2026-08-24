@@ -7,9 +7,11 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Concurrent DBus Gui Qml Quick QuickControls2 ShaderTools Test)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Concurrent DBus Gui Qml Quick QuickControls2 ShaderTools Test Widgets)
 find_package(KF6DBusAddons REQUIRED)
 find_package(KF6Kirigami REQUIRED)
+find_package(KF6Notifications REQUIRED)
+find_package(KF6StatusNotifierItem REQUIRED)
 find_package(SQLite3 REQUIRED)
 find_package(TagLib REQUIRED)
 find_package(PkgConfig REQUIRED)
@@ -22,10 +24,18 @@ endif()
 qt_standard_project_setup(REQUIRES 6.8)
 
 set(RO_MUSIC_CORE_SOURCES
+    src/audio/AudioOutputManager.cpp
+    src/audio/AudioOutputManager.h
     src/audio/PlaybackController.cpp
     src/audio/PlaybackController.h
     src/integrations/MprisService.cpp
     src/integrations/MprisService.h
+    src/integrations/MprisTrackId.cpp
+    src/integrations/MprisTrackId.h
+    src/integrations/PowerEventMonitor.cpp
+    src/integrations/PowerEventMonitor.h
+    src/integrations/KdeDesktopIntegration.cpp
+    src/integrations/KdeDesktopIntegration.h
     src/library/LibraryDatabase.cpp
     src/library/LibraryDatabase.h
     src/library/LibraryController.cpp
@@ -41,6 +51,8 @@ set(RO_MUSIC_CORE_SOURCES
     src/library/Track.h
     src/metadata/MetadataReader.cpp
     src/metadata/MetadataReader.h
+    src/settings/AppSettings.cpp
+    src/settings/AppSettings.h
     src/visual/PaletteExtractor.cpp
     src/visual/PaletteExtractor.h
 )
@@ -50,12 +62,49 @@ qt_add_executable(ro-music
     ${RO_MUSIC_CORE_SOURCES}
 )
 
+set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+
 qt_add_qml_module(ro-music
     URI org.roasd.RoMusic
     VERSION 1.0
     QML_FILES
         qml/Main.qml
+        qml/Theme.qml
+        qml/components/CoverArt.qml
+        qml/components/CollectionArtwork.qml
+        qml/components/CollectionCard.qml
+        qml/components/AnimatedVolumeSlider.qml
+        qml/components/MiniPlayer.qml
+        qml/components/NavigationSidebar.qml
+        qml/components/PlaylistCover.qml
+        qml/components/PlaylistMenuPopup.qml
+        qml/components/QueueDrawer.qml
+        qml/components/RoButton.qml
+        qml/components/RoComboBox.qml
+        qml/components/RoIconButton.qml
+        qml/components/TransportControls.qml
         qml/components/WaveSeek.qml
+        qml/dialogs/PlaylistNameDialog.qml
+        qml/dialogs/PlaylistCoverDialog.qml
+        qml/pages/LibraryPage.qml
+        qml/pages/CollectionDetailPage.qml
+        qml/pages/NowPlayingPage.qml
+        qml/pages/PlaylistDetailPage.qml
+        qml/pages/PlaylistAddTracksPage.qml
+        qml/pages/SettingsPage.qml
+    RESOURCES
+        qml/assets/playlist-covers/vinyl.svg
+        qml/assets/playlist-covers/compact-disc.svg
+        qml/assets/playlist-covers/cassette.svg
+        qml/assets/playlist-covers/music-note.svg
+        qml/assets/playlist-covers/guitar.svg
+        qml/assets/playlist-covers/piano.svg
+        qml/assets/playlist-covers/drums.svg
+        qml/assets/playlist-covers/headphones.svg
+        qml/assets/playlist-covers/microphone.svg
+        qml/assets/playlist-covers/waveform.svg
+        qml/assets/playlist-covers/speaker.svg
+        qml/assets/playlist-covers/trumpet.svg
 )
 
 qt_add_shaders(ro-music ro-music-shaders
@@ -63,6 +112,12 @@ qt_add_shaders(ro-music ro-music-shaders
     FILES
         shaders/wave.frag
         shaders/wave.vert
+)
+
+qt_add_resources(ro-music "ro-music-icons"
+    PREFIX "/org/roasd/RoMusic/icons"
+    FILES
+        packaging/org.roasd.RoMusic.svg
 )
 
 target_include_directories(ro-music PRIVATE src)
@@ -74,7 +129,10 @@ target_link_libraries(ro-music PRIVATE
     Qt6::Qml
     Qt6::Quick
     Qt6::QuickControls2
+    Qt6::Widgets
     KF6::DBusAddons
+    KF6::Notifications
+    KF6::StatusNotifierItem
     KF6Kirigami
     PkgConfig::GStreamer
     SQLite3::SQLite3
@@ -93,6 +151,7 @@ install(TARGETS ro-music RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES packaging/org.roasd.RoMusic.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES packaging/org.roasd.RoMusic.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
 install(FILES packaging/org.roasd.RoMusic.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+install(FILES packaging/org.roasd.RoMusic.notifyrc DESTINATION ${CMAKE_INSTALL_DATADIR}/knotifications6)
 
 enable_testing()
 qt_add_executable(ro-music-palette-test
@@ -106,6 +165,30 @@ target_compile_options(ro-music-palette-test PRIVATE
     $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Werror=return-type>
 )
 add_test(NAME ro-music-palette-test COMMAND ro-music-palette-test)
+
+qt_add_executable(ro-music-settings-test
+    tests/AppSettingsTest.cpp
+    src/settings/AppSettings.cpp
+    src/settings/AppSettings.h
+)
+target_include_directories(ro-music-settings-test PRIVATE src)
+target_link_libraries(ro-music-settings-test PRIVATE Qt6::Core Qt6::Test)
+target_compile_options(ro-music-settings-test PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Werror=return-type>
+)
+add_test(NAME ro-music-settings-test COMMAND ro-music-settings-test)
+
+qt_add_executable(ro-music-mpris-track-id-test
+    tests/MprisTrackIdTest.cpp
+    src/integrations/MprisTrackId.cpp
+    src/integrations/MprisTrackId.h
+)
+target_include_directories(ro-music-mpris-track-id-test PRIVATE src)
+target_link_libraries(ro-music-mpris-track-id-test PRIVATE Qt6::Core Qt6::DBus Qt6::Test)
+target_compile_options(ro-music-mpris-track-id-test PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Werror=return-type>
+)
+add_test(NAME ro-music-mpris-track-id-test COMMAND ro-music-mpris-track-id-test)
 
 qt_add_executable(ro-music-queue-test
     tests/QueueModelTest.cpp
@@ -323,5 +406,14 @@ add_test(NAME ro-music-ui-library
 set_tests_properties(ro-music-ui-library PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
     PASS_REGULAR_EXPRESSION "\"libraryPageVisible\":true"
+    TIMEOUT 10
+)
+
+add_test(NAME ro-music-ui-settings
+    COMMAND ro-music --diagnostics-smoke --diagnostics-page settings --animation-mode off
+)
+set_tests_properties(ro-music-ui-settings PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
+    PASS_REGULAR_EXPRESSION "\"settingsPageVisible\":true"
     TIMEOUT 10
 )

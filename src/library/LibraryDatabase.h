@@ -12,7 +12,7 @@ class LibraryRepository;
 class LibraryDatabase final
 {
 public:
-    static constexpr int LatestSchemaVersion = 2;
+    static constexpr int LatestSchemaVersion = 3;
 
     explicit LibraryDatabase(QString databasePath = defaultDatabasePath());
     ~LibraryDatabase();

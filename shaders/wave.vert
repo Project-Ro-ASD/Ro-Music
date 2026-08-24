@@ -11,7 +11,9 @@ layout(std140, binding = 0) uniform buf {
     float amplitude;
     float phase;
     float hoverAmount;
+    float compactness;
     vec4 activeColor;
+    vec4 secondaryColor;
     vec4 inactiveColor;
 };
 

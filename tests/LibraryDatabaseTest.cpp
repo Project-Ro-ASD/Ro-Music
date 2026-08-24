@@ -109,7 +109,7 @@ void LibraryDatabaseTest::reopensWithoutRepeatingMigration()
     }
 
     SqliteConnection check(path);
-    QCOMPARE(check.scalarInt("SELECT count(*) FROM schema_migrations;"), 2);
+    QCOMPARE(check.scalarInt("SELECT count(*) FROM schema_migrations;"), 3);
 }
 
 void LibraryDatabaseTest::modelsRecordingFileVariantsAndArtistCredits()
@@ -169,7 +169,7 @@ void LibraryDatabaseTest::rejectsIncompleteCurrentSchema()
     {
         SqliteConnection connection(path);
         QVERIFY(connection.database);
-        QVERIFY(connection.execute("PRAGMA user_version = 2;"));
+        QVERIFY(connection.execute("PRAGMA user_version = 3;"));
     }
 
     LibraryDatabase database(path);
@@ -230,6 +230,7 @@ ALTER TABLE media_files DROP COLUMN artwork_url;
 ALTER TABLE media_files DROP COLUMN last_seen_scan;
 ALTER TABLE library_roots DROP COLUMN scan_generation;
 DELETE FROM schema_migrations WHERE version=2;
+DELETE FROM schema_migrations WHERE version=3;
 PRAGMA user_version=1;
 INSERT INTO library_roots(id,path) VALUES(1,'/music');
 INSERT INTO artists(id,name) VALUES(1,'Artist');
@@ -246,7 +247,7 @@ INSERT INTO media_files(id,recording_id,library_root_id,path) VALUES(1,1,1,'/mus
     SqliteConnection check(path);
     QCOMPARE(check.scalarInt("SELECT count(*) FROM recordings;"), 1);
     QCOMPARE(check.scalarInt("SELECT count(*) FROM media_files WHERE available=1;"), 1);
-    QCOMPARE(check.scalarInt("SELECT count(*) FROM schema_migrations;"), 2);
+    QCOMPARE(check.scalarInt("SELECT count(*) FROM schema_migrations;"), 3);
 }
 
 QTEST_GUILESS_MAIN(LibraryDatabaseTest)

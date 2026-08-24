@@ -3,6 +3,7 @@
 
 #include "library/Track.h"
 
+#include <QSet>
 #include <QStringList>
 #include <QVector>
 
@@ -34,6 +35,8 @@ struct PlaylistRecord
     qint64 id = -1;
     QString name;
     int trackCount = 0;
+    QString coverKey;
+    bool coverCustom = false;
 };
 
 struct SavedQueue
@@ -74,9 +77,14 @@ public:
     qint64 createPlaylist(const QString &name);
     bool deletePlaylist(qint64 playlistId);
     QVector<PlaylistRecord> playlists();
+    bool setPlaylistCover(qint64 playlistId, const QString &coverKey, bool custom);
+    bool playlistContains(qint64 playlistId, qint64 recordingId);
+    QSet<qint64> playlistRecordingIds(qint64 playlistId);
     bool addToPlaylist(qint64 playlistId, qint64 recordingId);
+    bool addManyToPlaylist(qint64 playlistId, const QVector<qint64> &recordingIds);
     bool removeFromPlaylist(qint64 playlistId, int position);
     QVector<LibraryTrackRecord> playlistTracks(qint64 playlistId);
+    QVector<int> playlistTrackPositions(qint64 playlistId);
 
     bool saveQueue(const QVector<Track> &tracks, int currentIndex,
                    qint64 positionMs, double volume);

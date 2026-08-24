@@ -15,7 +15,9 @@ private slots:
     void appendsAndExposesTracks();
     void movesCurrentMarker();
     void clearsQueue();
+    void clearsOnlyUpcomingTracks();
     void removesAndReordersTracks();
+    void shufflesOnlyUpcomingTracks();
 };
 
 static QVector<Track> sampleTracks()
@@ -79,6 +81,30 @@ void QueueModelTest::clearsQueue()
     QVERIFY(model.trackAt(0) == nullptr);
 }
 
+void QueueModelTest::clearsOnlyUpcomingTracks()
+{
+    QueueModel model;
+    QVector<Track> tracks = sampleTracks();
+    Track three = tracks.constFirst();
+    three.id = QStringLiteral("three");
+    three.title = QStringLiteral("Three");
+    tracks.append(three);
+    model.appendTracks(tracks);
+    model.setCurrentIndex(1);
+
+    QVERIFY(model.clearAfterCurrent());
+    QCOMPARE(model.count(), 2);
+    QCOMPARE(model.currentIndex(), 1);
+    QCOMPARE(model.trackAt(1)->title, QStringLiteral("Two"));
+    QVERIFY(!model.clearAfterCurrent());
+
+    QueueModel idleModel;
+    idleModel.appendTracks(sampleTracks());
+    QVERIFY(idleModel.clearAfterCurrent());
+    QCOMPARE(idleModel.count(), 0);
+    QCOMPARE(idleModel.currentIndex(), -1);
+}
+
 void QueueModelTest::removesAndReordersTracks()
 {
     QueueModel model;
@@ -94,6 +120,36 @@ void QueueModelTest::removesAndReordersTracks()
     QCOMPARE(model.currentIndex(), 0);
     QCOMPARE(model.data(model.index(0), QueueModel::TitleRole).toString(), QStringLiteral("One"));
     QVERIFY(!model.removeTrack(5));
+}
+
+void QueueModelTest::shufflesOnlyUpcomingTracks()
+{
+    QVector<Track> tracks;
+    for(int index = 0; index < 6; ++index) {
+        Track track;
+        track.id = QString::number(index);
+        track.title = QStringLiteral("Track %1").arg(index);
+        tracks.append(track);
+    }
+
+    QueueModel model;
+    model.appendTracks(tracks);
+    model.setCurrentIndex(1);
+    QSignalSpy orderSpy(&model, &QueueModel::orderChanged);
+
+    QVERIFY(model.shuffleAfterCurrent(42));
+    QCOMPARE(model.currentIndex(), 1);
+    QCOMPARE(model.trackAt(0)->id, QStringLiteral("0"));
+    QCOMPARE(model.trackAt(1)->id, QStringLiteral("1"));
+    QCOMPARE(orderSpy.count(), 1);
+
+    QStringList shuffledIds;
+    for(int index = 2; index < model.count(); ++index) {
+        shuffledIds.append(model.trackAt(index)->id);
+    }
+    shuffledIds.sort();
+    QCOMPARE(shuffledIds, QStringList({QStringLiteral("2"), QStringLiteral("3"),
+                                      QStringLiteral("4"), QStringLiteral("5")}));
 }
 
 QTEST_GUILESS_MAIN(QueueModelTest)

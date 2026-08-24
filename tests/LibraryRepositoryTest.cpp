@@ -178,10 +178,17 @@ void LibraryRepositoryTest::persistsPlaylistsAndQueue()
         playlistId = repository.createPlaylist(QStringLiteral("Mix'); DROP TABLE playlists; --"));
         QVERIFY2(playlistId > 0, qPrintable(repository.lastError()));
         QVERIFY(repository.addToPlaylist(playlistId, tracks.at(0).recordingId));
+        QVERIFY(repository.playlistContains(playlistId, tracks.at(0).recordingId));
+        QVERIFY(!repository.playlistContains(playlistId, 999999));
         QVERIFY(repository.addToPlaylist(playlistId, tracks.at(1).recordingId));
+        QCOMPARE(repository.playlistRecordingIds(playlistId),
+                 QSet<qint64>({tracks.at(0).recordingId, tracks.at(1).recordingId}));
+        QVERIFY(repository.setPlaylistCover(playlistId, QStringLiteral("guitar"), true));
         QCOMPARE(repository.playlistTracks(playlistId).size(), 2);
+        QCOMPARE(repository.playlistTrackPositions(playlistId), QVector<int>({0, 1}));
         QVERIFY(repository.removeFromPlaylist(playlistId, 0));
         QCOMPARE(repository.playlistTracks(playlistId).size(), 1);
+        QCOMPARE(repository.playlistTrackPositions(playlistId), QVector<int>({0}));
         QVERIFY(repository.saveQueue(queueTracks, 2, 42'000, 0.65));
     }
 
@@ -189,6 +196,8 @@ void LibraryRepositoryTest::persistsPlaylistsAndQueue()
     QVERIFY(reopened.open());
     LibraryRepository repository(reopened);
     QCOMPARE(repository.playlists().size(), 1);
+    QCOMPARE(repository.playlists().constFirst().coverKey, QStringLiteral("guitar"));
+    QVERIFY(repository.playlists().constFirst().coverCustom);
     QCOMPARE(repository.playlistTracks(playlistId).size(), 1);
     const auto queue = repository.loadQueue();
     QCOMPARE(queue.tracks.size(), 3);

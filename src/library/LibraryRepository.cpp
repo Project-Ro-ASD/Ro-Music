@@ -736,15 +736,75 @@ QVector<PlaylistRecord> LibraryRepository::playlists()
     m_lastError.clear();
     QVector<PlaylistRecord> result;
     Statement query(m_database.handle(), R"SQL(
-SELECT playlist.id,playlist.name,count(item.recording_id)
+SELECT playlist.id,playlist.name,count(item.recording_id),playlist.cover_key,playlist.cover_custom
 FROM playlists playlist
 LEFT JOIN playlist_items item ON item.playlist_id=playlist.id
-GROUP BY playlist.id,playlist.name
+GROUP BY playlist.id,playlist.name,playlist.cover_key,playlist.cover_custom
 ORDER BY playlist.name COLLATE NOCASE;
 )SQL");
     while(sqlite3_step(query.get()) == SQLITE_ROW) {
         result.append({sqlite3_column_int64(query.get(), 0), textColumn(query.get(), 1),
-                       sqlite3_column_int(query.get(), 2)});
+                       sqlite3_column_int(query.get(), 2), textColumn(query.get(), 3),
+                       sqlite3_column_int(query.get(), 4) != 0});
+    }
+    return result;
+}
+
+bool LibraryRepository::setPlaylistCover(qint64 playlistId, const QString &coverKey, bool custom)
+{
+    m_lastError.clear();
+    const QString trimmed = coverKey.trimmed();
+    if(playlistId < 0 || trimmed.isEmpty()) {
+        m_lastError = QStringLiteral("Çalma listesi kapağı geçersiz.");
+        return false;
+    }
+    Statement update(m_database.handle(),
+                     "UPDATE playlists SET cover_key=?,cover_custom=?,updated_at=unixepoch() WHERE id=?;");
+    update.bind(1, trimmed);
+    update.bind(2, custom ? 1 : 0);
+    update.bind(3, playlistId);
+    if(!execute(update.get()) || sqlite3_changes(m_database.handle()) != 1) {
+        setDatabaseError(QStringLiteral("Çalma listesi kapağı kaydedilemedi"));
+        return false;
+    }
+    return true;
+}
+
+bool LibraryRepository::playlistContains(qint64 playlistId, qint64 recordingId)
+{
+    m_lastError.clear();
+    Statement query(m_database.handle(), R"SQL(
+SELECT 1 FROM playlist_items
+WHERE playlist_id=? AND recording_id=?
+LIMIT 1;
+)SQL");
+    query.bind(1, playlistId);
+    query.bind(2, recordingId);
+    const int result = sqlite3_step(query.get());
+    if(result == SQLITE_ROW) {
+        return true;
+    }
+    if(result != SQLITE_DONE) {
+        setDatabaseError(QStringLiteral("Çalma listesi içeriği denetlenemedi"));
+    }
+    return false;
+}
+
+QSet<qint64> LibraryRepository::playlistRecordingIds(qint64 playlistId)
+{
+    m_lastError.clear();
+    QSet<qint64> result;
+    Statement query(m_database.handle(), R"SQL(
+SELECT recording_id FROM playlist_items WHERE playlist_id=?;
+)SQL");
+    query.bind(1, playlistId);
+    int stepResult = SQLITE_ROW;
+    while((stepResult = sqlite3_step(query.get())) == SQLITE_ROW) {
+        result.insert(sqlite3_column_int64(query.get(), 0));
+    }
+    if(stepResult != SQLITE_DONE) {
+        setDatabaseError(QStringLiteral("Çalma listesi içeriği denetlenemedi"));
+        result.clear();
     }
     return result;
 }
@@ -766,6 +826,59 @@ SELECT ?,COALESCE(max(position)+1,0),? FROM playlist_items WHERE playlist_id=?;
     Statement touch(m_database.handle(), "UPDATE playlists SET updated_at=unixepoch() WHERE id=?;");
     touch.bind(1, playlistId);
     execute(touch.get());
+    return true;
+}
+
+bool LibraryRepository::addManyToPlaylist(qint64 playlistId,
+                                           const QVector<qint64> &recordingIds)
+{
+    m_lastError.clear();
+    if(playlistId < 0 || recordingIds.isEmpty()) {
+        m_lastError = QStringLiteral("Çalma listesine eklenecek parça seçilmedi.");
+        return false;
+    }
+    if(!beginTransaction()) {
+        return false;
+    }
+
+    Statement nextPosition(m_database.handle(),
+                           "SELECT COALESCE(max(position)+1,0) FROM playlist_items WHERE playlist_id=?;");
+    nextPosition.bind(1, playlistId);
+    if(sqlite3_step(nextPosition.get()) != SQLITE_ROW) {
+        setDatabaseError(QStringLiteral("Çalma listesi sırası okunamadı"));
+        rollbackTransaction();
+        return false;
+    }
+    int position = sqlite3_column_int(nextPosition.get(), 0);
+    Statement insert(m_database.handle(),
+                     "INSERT INTO playlist_items(playlist_id,position,recording_id) VALUES(?,?,?);");
+    for(const qint64 recordingId : recordingIds) {
+        if(recordingId < 0) {
+            m_lastError = QStringLiteral("Seçili parça kimliği geçersiz.");
+            rollbackTransaction();
+            return false;
+        }
+        sqlite3_reset(insert.get());
+        sqlite3_clear_bindings(insert.get());
+        insert.bind(1, playlistId);
+        insert.bind(2, position++);
+        insert.bind(3, recordingId);
+        if(!execute(insert.get())) {
+            setDatabaseError(QStringLiteral("Seçili parçalar çalma listesine eklenemedi"));
+            rollbackTransaction();
+            return false;
+        }
+    }
+    Statement touch(m_database.handle(),
+                    "UPDATE playlists SET updated_at=unixepoch() WHERE id=?;");
+    touch.bind(1, playlistId);
+    if(!execute(touch.get()) || !commitTransaction()) {
+        if(m_lastError.isEmpty()) {
+            setDatabaseError(QStringLiteral("Çalma listesi güncellenemedi"));
+        }
+        rollbackTransaction();
+        return false;
+    }
     return true;
 }
 
@@ -836,6 +949,25 @@ ORDER BY item.position;
     query.bind(1, playlistId);
     while(sqlite3_step(query.get()) == SQLITE_ROW) {
         result.append(trackRecord(query.get()));
+    }
+    return result;
+}
+
+QVector<int> LibraryRepository::playlistTrackPositions(qint64 playlistId)
+{
+    m_lastError.clear();
+    const QByteArray sql = QByteArray(LibraryRowsCte) + R"SQL(
+SELECT item.position
+FROM playlist_items item
+JOIN library_rows row ON row.recording_id=item.recording_id
+WHERE item.playlist_id=?
+ORDER BY item.position;
+)SQL";
+    QVector<int> result;
+    Statement query(m_database.handle(), sql.constData());
+    query.bind(1, playlistId);
+    while(sqlite3_step(query.get()) == SQLITE_ROW) {
+        result.append(sqlite3_column_int(query.get(), 0));
     }
     return result;
 }

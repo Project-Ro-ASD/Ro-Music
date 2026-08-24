@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "audio/AudioOutputManager.h"
 #include "audio/PlaybackController.h"
+#include "integrations/KdeDesktopIntegration.h"
 #include "integrations/MprisService.h"
+#include "integrations/PowerEventMonitor.h"
 #include "library/LibraryController.h"
 #include "library/QueueModel.h"
+#include "settings/AppSettings.h"
 
 #include <KDBusService>
 
+#include <QApplication>
 #include <QCommandLineParser>
 #include <QElapsedTimer>
 #include <QFile>
-#include <QGuiApplication>
+#include <QIcon>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QQmlApplicationEngine>
@@ -102,13 +107,19 @@ int main(int argc, char *argv[])
     processWallClock.start();
     const double initialCpuMs = processCpuMs();
 
-    QGuiApplication app(argc, argv);
+    QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("Ro-Music"));
     app.setApplicationDisplayName(QStringLiteral("Ro-Music"));
     app.setApplicationVersion(QStringLiteral("0.0.1-prototype"));
     app.setOrganizationName(QStringLiteral("Ro-ASD"));
     app.setOrganizationDomain(QStringLiteral("roasd.org"));
     app.setDesktopFileName(QStringLiteral("org.roasd.RoMusic"));
+    QIcon applicationIcon = QIcon::fromTheme(QStringLiteral("org.roasd.RoMusic"));
+    if(applicationIcon.isNull()) {
+        applicationIcon = QIcon(QStringLiteral(
+            ":/org/roasd/RoMusic/icons/packaging/org.roasd.RoMusic.svg"));
+    }
+    app.setWindowIcon(applicationIcon);
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("KDE Plasma için local-first müzik oynatıcı prototipi"));
@@ -123,7 +134,7 @@ int main(int argc, char *argv[])
                                        QStringLiteral("Başlangıç animasyon modu: full, reduced veya off."),
                                        QStringLiteral("mode"), QStringLiteral("full"));
     QCommandLineOption diagnosticsPageOption(QStringLiteral("diagnostics-page"),
-                                             QStringLiteral("Tanıda açılacak sayfa: now veya library."),
+                                             QStringLiteral("Tanıda açılacak sayfa: now, library veya settings."),
                                              QStringLiteral("page"), QStringLiteral("now"));
     parser.addOption(diagnosticsOption);
     parser.addOption(screenshotOption);
@@ -140,7 +151,8 @@ int main(int argc, char *argv[])
         parser.showHelp(2);
     }
     const QString diagnosticsPage = parser.value(diagnosticsPageOption).toLower();
-    if(diagnosticsPage != QStringLiteral("now") && diagnosticsPage != QStringLiteral("library")) {
+    if(diagnosticsPage != QStringLiteral("now") && diagnosticsPage != QStringLiteral("library")
+       && diagnosticsPage != QStringLiteral("settings")) {
         parser.showHelp(2);
     }
 
@@ -149,8 +161,34 @@ int main(int argc, char *argv[])
         uniqueService = std::make_unique<KDBusService>(KDBusService::Unique);
     }
     RoMusic::QueueModel queue;
-    RoMusic::PlaybackController player(&queue, nullptr, diagnosticsMode ? QStringLiteral("fakesink") : QString{});
+    RoMusic::AppSettings appSettings(!diagnosticsMode);
+    RoMusic::AudioOutputManager audioOutputs(
+        !diagnosticsMode, appSettings.audioOutputDeviceId(), appSettings.audioOutputDeviceName());
+    RoMusic::PlaybackController player(&queue, nullptr,
+                                       diagnosticsMode ? QStringLiteral("fakesink") : QString{});
+    QObject::connect(&audioOutputs, &RoMusic::AudioOutputManager::effectiveDeviceChanged,
+                     &player, &RoMusic::PlaybackController::setAudioOutputDevice);
+    QObject::connect(&audioOutputs, &RoMusic::AudioOutputManager::selectedDeviceChanged,
+                     &appSettings, [&audioOutputs, &appSettings] {
+        appSettings.saveAudioOutputDevice(audioOutputs.selectedDeviceId(),
+                                          audioOutputs.selectedDeviceName());
+    });
+    player.setAudioOutputDevice(audioOutputs.effectiveDeviceId());
+    player.setShuffleEnabled(appSettings.shuffleEnabled());
+    player.setRepeatMode(appSettings.repeatMode());
+    player.setReplayGainMode(appSettings.replayGainMode());
     RoMusic::LibraryController library(&player, &queue, !diagnosticsMode);
+    const auto savePlaybackModes = [&player, &appSettings] {
+        appSettings.savePlaybackModes(player.shuffleEnabled(), player.repeatMode());
+    };
+    QObject::connect(&player, &RoMusic::PlaybackController::shuffleEnabledChanged,
+                     &appSettings, savePlaybackModes);
+    QObject::connect(&player, &RoMusic::PlaybackController::repeatModeChanged,
+                     &appSettings, savePlaybackModes);
+    QObject::connect(&player, &RoMusic::PlaybackController::replayGainModeChanged,
+                     &appSettings, [&player, &appSettings] {
+        appSettings.saveReplayGainMode(player.replayGainMode());
+    });
     QObject::connect(&app, &QCoreApplication::aboutToQuit,
                      &library, &RoMusic::LibraryController::savePlaybackState);
     std::unique_ptr<RoMusic::MprisService> mpris;
@@ -164,9 +202,18 @@ int main(int argc, char *argv[])
         {QStringLiteral("queueModel"), QVariant::fromValue(static_cast<QObject *>(&queue))},
         {QStringLiteral("libraryController"), QVariant::fromValue(static_cast<QObject *>(&library))},
         {QStringLiteral("libraryModel"), QVariant::fromValue(library.model())},
-        {QStringLiteral("initialAnimationMode"), animationModeIndex},
+        {QStringLiteral("appSettings"), QVariant::fromValue(static_cast<QObject *>(&appSettings))},
+        {QStringLiteral("audioOutputs"), QVariant::fromValue(static_cast<QObject *>(&audioOutputs))},
+        {QStringLiteral("initialAnimationMode"), parser.isSet(animationOption)
+                                                    ? animationModeIndex : appSettings.animationMode()},
+        {QStringLiteral("initialVisualQuality"), appSettings.visualQuality()},
+        {QStringLiteral("initialSidebarWidth"), appSettings.sidebarWidth()},
+        {QStringLiteral("initialQueueWidth"), appSettings.queueWidth()},
+        {QStringLiteral("initialSidebarCollapsed"), appSettings.sidebarCollapsed()},
         {QStringLiteral("initialPage"), diagnosticsPage == QStringLiteral("library")
-                                             ? QStringLiteral("library") : QStringLiteral("nowPlaying")},
+                                             ? QStringLiteral("library")
+                                             : (diagnosticsPage == QStringLiteral("settings")
+                                                    ? QStringLiteral("settings") : QStringLiteral("nowPlaying"))},
     });
     engine.loadFromModule(QStringLiteral("org.roasd.RoMusic"), QStringLiteral("Main"));
     if(engine.rootObjects().isEmpty()) {
@@ -190,6 +237,23 @@ int main(int argc, char *argv[])
     }
     if(mpris) {
         QObject::connect(mpris.get(), &RoMusic::MprisService::raiseRequested, &app, [&engine] { raiseRoot(engine); });
+    }
+    std::unique_ptr<RoMusic::KdeDesktopIntegration> desktopIntegration;
+    std::unique_ptr<RoMusic::PowerEventMonitor> powerEvents;
+    if(!diagnosticsMode) {
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        desktopIntegration = std::make_unique<RoMusic::KdeDesktopIntegration>(&player, window);
+        QObject::connect(desktopIntegration.get(), &RoMusic::KdeDesktopIntegration::raiseRequested,
+                         &app, [&engine] { raiseRoot(engine); });
+        powerEvents = std::make_unique<RoMusic::PowerEventMonitor>();
+        QObject::connect(powerEvents.get(), &RoMusic::PowerEventMonitor::prepareForSleep,
+                         &player, &RoMusic::PlaybackController::handleSystemSleep);
+        QObject::connect(powerEvents.get(), &RoMusic::PowerEventMonitor::prepareForSleep,
+                         &audioOutputs, [&audioOutputs](bool sleeping) {
+            if(!sleeping) {
+                QTimer::singleShot(500, &audioOutputs, &RoMusic::AudioOutputManager::refresh);
+            }
+        });
     }
 
     QList<QUrl> initialUrls;
@@ -237,6 +301,7 @@ int main(int argc, char *argv[])
             QObject *transportGroup = window->findChild<QObject *>(QStringLiteral("transportGroup"));
             QObject *playPauseBackground = window->findChild<QObject *>(QStringLiteral("playPauseBackground"));
             QObject *libraryPage = window->findChild<QObject *>(QStringLiteral("libraryPage"));
+            QObject *settingsPage = window->findChild<QObject *>(QStringLiteral("settingsPage"));
             const bool waveShaderVisible = waveSeek ? waveSeek->property("shaderVisible").toBool() : false;
             const bool continuousMotionEnabled = waveSeek ? waveSeek->property("continuousMotionEnabled").toBool() : false;
             const QString animationSemantic = waveSeek ? waveSeek->property("animationSemantic").toString()
@@ -292,6 +357,7 @@ int main(int argc, char *argv[])
                 {QStringLiteral("transportCenterOffsetPx"), transportCenterOffsetPx},
                 {QStringLiteral("playButtonCircular"), playButtonCircular},
                 {QStringLiteral("libraryPageVisible"), libraryPage && libraryPage->property("visible").toBool()},
+                {QStringLiteral("settingsPageVisible"), settingsPage && settingsPage->property("visible").toBool()},
                 {QStringLiteral("waveShaderOpacity"), waveShader ? waveShader->property("opacity").toDouble() : -1.0},
                 {QStringLiteral("screenshotSaved"), screenshotSaved},
             };

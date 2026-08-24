@@ -164,6 +164,11 @@ CREATE INDEX playlist_items_recording_idx ON playlist_items(recording_id);
 CREATE INDEX recording_stats_last_played_idx ON recording_stats(last_played_at DESC);
 )SQL";
 
+constexpr const char *Migration3 = R"SQL(
+ALTER TABLE playlists ADD COLUMN cover_key TEXT NOT NULL DEFAULT '';
+ALTER TABLE playlists ADD COLUMN cover_custom INTEGER NOT NULL DEFAULT 0 CHECK (cover_custom IN (0, 1));
+)SQL";
+
 } // namespace
 
 LibraryDatabase::LibraryDatabase(QString databasePath)
@@ -301,6 +306,9 @@ bool LibraryDatabase::applyMigrations()
     if(version < 2 && !applyMigration(2, Migration2)) {
         return false;
     }
+    if(version < 3 && !applyMigration(3, Migration3)) {
+        return false;
+    }
     version = schemaVersion();
     if(version != LatestSchemaVersion) {
         m_lastError = QStringLiteral("Veritabanı şema yükseltmesi tamamlanamadı: %1/%2.")
@@ -323,7 +331,7 @@ bool LibraryDatabase::validateSchema()
         "'recordings','library_roots','media_files','exclusions','genres','recording_genres',"
         "'favorites','recording_stats','playlists','playlist_items','queue_items','playback_state');";
     if(scalarInt(TableCountSql) != 17
-       || scalarInt("SELECT count(*) FROM schema_migrations WHERE version BETWEEN 1 AND 2;") != 2) {
+       || scalarInt("SELECT count(*) FROM schema_migrations WHERE version BETWEEN 1 AND 3;") != 3) {
         m_lastError = QStringLiteral("SQLite şeması eksik veya migration kaydı tutarsız.");
         return false;
     }

@@ -72,22 +72,44 @@ Ayrıntılı kök neden adayları, kabul matrisi ve komutlar
 
 ## P1 — Yerel kütüphane alfası
 
-Durum: uygulama ve otomatik kabul tamamlandı; gerçek kullanıcı kabul turu
-bekleniyor. Güncel kanıt ve elle sınanacak liste `docs/P1-VERIFICATION.md`
-dosyasındadır.
+Durum: tamamlandı. Çalma listesi/kuyruk/koleksiyon/gezinti düzeltmeleri ile son
+seek yüzeyi turu uygulandı; otomatik kapı yeşildir. Kullanıcı ikinci gerçek
+Plasma/Wayland turunu ve P1 ürün kapısının kapanmasını 2026-08-22 tarihinde açıkça
+kabul etti. Kapanış kanıtı `docs/P1-VERIFICATION.md` dosyasındadır.
 
-Şema sürümü 2 olan SQLite migration/WAL altyapısı, XDG Music ve birden fazla
+Şema sürümü 3 olan SQLite migration/WAL altyapısı, XDG Music ve birden fazla
 klasör, hariç tutmalar, Linux'ta inotify kullanan `QFileSystemWatcher`, artımlı
 tarama, şarkı/albüm/sanatçı/tür/favori görünümleri, arama, çalma listeleri,
 recent/most played ve kalıcı/düzenlenebilir kuyruk uygulandı. Dosya gezme ve
 TagLib metadata okuma arayüz iş parçacığının dışında yapılır.
 
+P1 geri bildirim turunda çalma listesi ayrıntısı, seçili parçayla liste oluşturma,
+duplicate onayı, yalnız sonraki kuyruk öğelerini temizleme ve kütüphane üzerinde
+kalıcı mini oynatıcı eklendi. Yalnız liste kapsamındaki karıştırma kullanıcı isteği
+nedeniyle P1'e çekildi; genel shuffle/repeat P2'de kalır.
+
 Otomatik kapı: 100, 5.000, 25.000 ve 50.000 parça veri setleri; bozuk dosya,
-Unicode, çoklu sanatçı/tür; v1→v2 veri koruyan yükseltme, hatalı migration geri
-alma ve sıfırdan şema kurma testleri geçti. Kullanıcı kabulü tamamlanmadan P1
-ürün kapısı kapalı sayılmaz.
+Unicode, çoklu sanatçı/tür; v1→v3 veri koruyan yükseltme, hatalı migration geri
+alma ve sıfırdan şema kurma testleri geçti. İkinci kullanıcı kabulü de tamamlandı;
+P1 ürün kapısı kapalıdır.
 
 ## P2 — KDE ve ses ürünleştirme
+
+Durum: P2.1 karıştırma/tekrar/kuyruk sürükleme ve P2.2 yerel KDE sistem
+tepsisi/bildirimler gerçek Plasma kabulüyle tamamlandı. P2.3 çıkış aygıtı,
+codec/ses zinciri tanısı, suspend/resume ve aygıt kaybından toparlanma adayı
+gerçek kullanıcı kabulüyle tamamlandı. P2.4 ReplayGain/R128
+`Kapalı/Parça/Albüm` ve limiter güvenliği gerçek PipeWire 16/16 turu ve kontrollü
+kullanıcı dinleme kabulüyle 2026-08-24 tarihinde tamamlandı. P2.1–P2.4 kapıları
+kapalıdır; sıradaki iş P2.5 kapsamını netleştirmektir. Genel kısayollar ayrı,
+isteğe bağlı bir karardır.
+
+P2.5 kapsamı 2026-08-24 tarihinde onaylandı: büyük kütüphanelerde controller
+tarafında yinelenen `QVariantList` koleksiyonlarını ölçeklenebilir Qt modellerine
+taşımak, 50.000 parça kapısını korumak ve Dolphin'dan yerel ses dosyası/klasörü
+sürükleyip bırakmayı tamamlamak. EQ/DSP, gerçek waveform, KGlobalAccel ve ağ
+metadata'sı bu dilime alınmaz. KDE Connect cihaz kabulü bağlı cihaz bulunmadığı
+için kullanıcının kararıyla P4 entegrasyonundan hemen önceye ertelenmiştir.
 
 KGlobalAccel, KStatusNotifierItem, bildirimler, drag/drop, shuffle/repeat,
 ReplayGain, çıkış aygıtı ve codec/audio diagnostics. Gerçek waveform cache'i bu
@@ -95,6 +117,9 @@ fazda eklenebilir.
 
 Kapı: Plasma medya tuşları, kilit ekranı, KDE Connect, suspend/resume, cihaz
 değişimi ve eksik codec senaryoları.
+
+Not: KDE Connect kapısı geçmiş sayılmamıştır; yalnız zamanlaması P4 öncesine
+alınmıştır. P2.5 kapanışında bu erteleme açık kanıt olarak korunacaktır.
 
 ## P3 — Metadata intelligence
 

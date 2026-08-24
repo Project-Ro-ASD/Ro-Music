@@ -7,8 +7,11 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QMap>
+#include <QRandomGenerator>
 #include <QStandardPaths>
 
+#include <iterator>
+#include <random>
 #include <utility>
 
 namespace RoMusic {
@@ -22,6 +25,20 @@ QVariantList countedValues(const QMap<QString, int> &values)
                                   {QStringLiteral("count"), iterator.value()}});
     }
     return result;
+}
+
+QVariantMap playlistTrackValue(const LibraryTrackRecord &record, int position)
+{
+    return {{QStringLiteral("position"), position},
+            {QStringLiteral("recordingId"), record.recordingId},
+            {QStringLiteral("title"), record.track.title},
+            {QStringLiteral("artist"), record.track.artist},
+            {QStringLiteral("artists"), record.track.artists},
+            {QStringLiteral("album"), record.track.album},
+            {QStringLiteral("genre"), record.track.genre},
+            {QStringLiteral("durationMs"), record.track.durationUs / 1000},
+            {QStringLiteral("coverUrl"), record.track.coverUrl},
+            {QStringLiteral("favorite"), record.favorite}};
 }
 
 } // namespace
@@ -84,6 +101,13 @@ QVariantList LibraryController::albums() const { return m_albums; }
 QVariantList LibraryController::artists() const { return m_artists; }
 QVariantList LibraryController::genres() const { return m_genres; }
 QVariantList LibraryController::playlists() const { return m_playlists; }
+QVariantList LibraryController::playlistCovers() const
+{
+    return {QStringLiteral("vinyl"), QStringLiteral("compact-disc"), QStringLiteral("cassette"),
+            QStringLiteral("music-note"), QStringLiteral("guitar"), QStringLiteral("piano"),
+            QStringLiteral("drums"), QStringLiteral("headphones"), QStringLiteral("microphone"),
+            QStringLiteral("waveform"), QStringLiteral("speaker"), QStringLiteral("trumpet")};
+}
 QVariantList LibraryController::roots() const { return m_roots; }
 
 void LibraryController::initialize()
@@ -206,19 +230,33 @@ bool LibraryController::playAll()
 
 bool LibraryController::playCollection(const QString &kind, const QString &name)
 {
-    QVector<LibraryTrackRecord> selected;
-    const QVector<LibraryTrackRecord> all = m_repository.tracks();
-    for(const LibraryTrackRecord &record : all) {
-        const bool matches = (kind == QStringLiteral("album") && record.track.album == name)
-            || (kind == QStringLiteral("artist")
-                && record.track.artists.contains(name, Qt::CaseInsensitive))
-            || (kind == QStringLiteral("genre")
-                && record.track.genres.contains(name, Qt::CaseInsensitive));
-        if(matches) {
-            selected.append(record);
-        }
+    return playRecords(recordsForCollection(kind, name));
+}
+
+QVariantList LibraryController::collectionTracks(const QString &kind, const QString &name)
+{
+    QVariantList result;
+    const QVector<LibraryTrackRecord> records = recordsForCollection(kind, name);
+    result.reserve(records.size());
+    for(qsizetype index = 0; index < records.size(); ++index) {
+        result.append(playlistTrackValue(records.at(index), static_cast<int>(index)));
     }
-    return playRecords(selected);
+    return result;
+}
+
+bool LibraryController::playCollectionRecording(const QString &kind, const QString &name,
+                                                  qint64 recordingId)
+{
+    const QVector<LibraryTrackRecord> records = recordsForCollection(kind, name);
+    const auto iterator = std::find_if(records.cbegin(), records.cend(),
+                                       [recordingId](const LibraryTrackRecord &record) {
+        return record.recordingId == recordingId;
+    });
+    if(iterator == records.cend()) {
+        setError(QStringLiteral("Seçili koleksiyon parçası artık bulunamıyor."));
+        return false;
+    }
+    return playRecords(records, static_cast<int>(std::distance(records.cbegin(), iterator)));
 }
 
 bool LibraryController::toggleFavorite(int row)
@@ -237,8 +275,27 @@ qint64 LibraryController::createPlaylist(const QString &name)
         setError(m_repository.lastError());
         return -1;
     }
+    updateAutomaticPlaylistCover(id);
     refreshCollections();
     return id;
+}
+
+qint64 LibraryController::createPlaylistWithRecording(const QString &name, qint64 recordingId)
+{
+    const qint64 playlistId = createPlaylist(name);
+    if(playlistId < 0) {
+        return -1;
+    }
+    if(!m_repository.addToPlaylist(playlistId, recordingId)) {
+        const QString error = m_repository.lastError();
+        m_repository.deletePlaylist(playlistId);
+        refreshCollections();
+        setError(error.isEmpty() ? QStringLiteral("Seçili parça yeni listeye eklenemedi.") : error);
+        return -1;
+    }
+    updateAutomaticPlaylistCover(playlistId);
+    refreshCollections();
+    return playlistId;
 }
 
 bool LibraryController::deletePlaylist(qint64 playlistId)
@@ -254,17 +311,160 @@ bool LibraryController::deletePlaylist(qint64 playlistId)
 bool LibraryController::addTrackToPlaylist(int row, qint64 playlistId)
 {
     const LibraryTrackRecord *record = m_model.recordAt(row);
-    if(!record || !m_repository.addToPlaylist(playlistId, record->recordingId)) {
+    return record && addRecordingToPlaylist(record->recordingId, playlistId);
+}
+
+bool LibraryController::addRecordingToPlaylist(qint64 recordingId, qint64 playlistId)
+{
+    if(recordingId < 0 || !m_repository.addToPlaylist(playlistId, recordingId)) {
         setError(m_repository.lastError());
         return false;
     }
+    updateAutomaticPlaylistCover(playlistId);
     refreshCollections();
     return true;
+}
+
+QVariantList LibraryController::playlistSelectionTracks(qint64 playlistId)
+{
+    QVariantList result;
+    const QVector<LibraryTrackRecord> records = m_repository.tracks();
+    const QSet<qint64> includedRecordings = m_repository.playlistRecordingIds(playlistId);
+    result.reserve(records.size());
+    for(qsizetype index = 0; index < records.size(); ++index) {
+        QVariantMap value = playlistTrackValue(records.at(index), static_cast<int>(index));
+        value.insert(QStringLiteral("alreadyIncluded"),
+                     includedRecordings.contains(records.at(index).recordingId));
+        result.append(value);
+    }
+    return result;
+}
+
+bool LibraryController::addRecordingsToPlaylist(qint64 playlistId,
+                                                  const QVariantList &recordingIds)
+{
+    QVector<qint64> validatedIds;
+    validatedIds.reserve(recordingIds.size());
+    for(const QVariant &value : recordingIds) {
+        bool valid = false;
+        const qint64 recordingId = value.toLongLong(&valid);
+        if(!valid || recordingId < 0) {
+            setError(QStringLiteral("Seçili parçalardan biri geçersiz."));
+            return false;
+        }
+        validatedIds.append(recordingId);
+    }
+    if(!m_repository.addManyToPlaylist(playlistId, validatedIds)) {
+        setError(m_repository.lastError());
+        return false;
+    }
+    updateAutomaticPlaylistCover(playlistId);
+    refreshCollections();
+    m_statusMessage = QStringLiteral("%1 parça çalma listesine eklendi.")
+                          .arg(validatedIds.size());
+    emit statusMessageChanged();
+    return true;
+}
+
+bool LibraryController::playlistContainsRecording(qint64 playlistId, qint64 recordingId)
+{
+    const bool contains = m_repository.playlistContains(playlistId, recordingId);
+    if(!contains && !m_repository.lastError().isEmpty()) {
+        setError(m_repository.lastError());
+    }
+    return contains;
+}
+
+QVariantList LibraryController::playlistTracks(qint64 playlistId)
+{
+    QVariantList result;
+    const QVector<LibraryTrackRecord> records = m_repository.playlistTracks(playlistId);
+    const QVector<int> positions = m_repository.playlistTrackPositions(playlistId);
+    result.reserve(records.size());
+    for(qsizetype index = 0; index < records.size(); ++index) {
+        const int position = index < positions.size() ? positions.at(index) : static_cast<int>(index);
+        result.append(playlistTrackValue(records.at(index), position));
+    }
+    return result;
+}
+
+bool LibraryController::removePlaylistTrack(qint64 playlistId, int position)
+{
+    if(!m_repository.removeFromPlaylist(playlistId, position)) {
+        setError(m_repository.lastError());
+        return false;
+    }
+    updateAutomaticPlaylistCover(playlistId);
+    refreshCollections();
+    return true;
+}
+
+bool LibraryController::togglePlaylistTrackFavorite(qint64 playlistId, int position)
+{
+    const QVector<LibraryTrackRecord> records = m_repository.playlistTracks(playlistId);
+    const QVector<int> positions = m_repository.playlistTrackPositions(playlistId);
+    const int recordIndex = positions.indexOf(position);
+    if(recordIndex < 0 || recordIndex >= records.size()) {
+        setError(QStringLiteral("Çalma listesindeki parça bulunamadı."));
+        return false;
+    }
+    const LibraryTrackRecord &record = records.at(recordIndex);
+    if(!m_repository.setFavorite(record.recordingId, !record.favorite)) {
+        setError(m_repository.lastError());
+        return false;
+    }
+    m_model.refresh();
+    refreshCollections();
+    return true;
+}
+
+bool LibraryController::playPlaylistTrack(qint64 playlistId, int position)
+{
+    const QVector<LibraryTrackRecord> records = m_repository.playlistTracks(playlistId);
+    const int recordIndex = m_repository.playlistTrackPositions(playlistId).indexOf(position);
+    return playRecords(records, recordIndex);
 }
 
 bool LibraryController::playPlaylist(qint64 playlistId)
 {
     return playRecords(m_repository.playlistTracks(playlistId));
+}
+
+bool LibraryController::shufflePlaylist(qint64 playlistId)
+{
+    QVector<LibraryTrackRecord> records = m_repository.playlistTracks(playlistId);
+    std::mt19937 generator(QRandomGenerator::global()->generate());
+    std::shuffle(records.begin(), records.end(), generator);
+    return playRecords(records);
+}
+
+QVector<LibraryTrackRecord> LibraryController::recordsForCollection(const QString &kind,
+                                                                     const QString &name)
+{
+    QVector<LibraryTrackRecord> selected;
+    const QVector<LibraryTrackRecord> all = m_repository.tracks();
+    for(const LibraryTrackRecord &record : all) {
+        const bool matches = (kind == QStringLiteral("album") && record.track.album == name)
+            || (kind == QStringLiteral("artist")
+                && record.track.artists.contains(name, Qt::CaseInsensitive))
+            || (kind == QStringLiteral("genre")
+                && record.track.genres.contains(name, Qt::CaseInsensitive));
+        if(matches) {
+            selected.append(record);
+        }
+    }
+    return selected;
+}
+
+bool LibraryController::setPlaylistCover(qint64 playlistId, const QString &coverKey)
+{
+    if(!playlistCovers().contains(coverKey) || !m_repository.setPlaylistCover(playlistId, coverKey, true)) {
+        setError(m_repository.lastError().isEmpty()
+                     ? QStringLiteral("Bilinmeyen çalma listesi kapağı.") : m_repository.lastError());
+        return false;
+    }
+    refreshCollections();
+    return true;
 }
 
 bool LibraryController::saveQueueAsPlaylist(const QString &name)
@@ -299,6 +499,7 @@ bool LibraryController::saveQueueAsPlaylist(const QString &name)
             return false;
         }
     }
+    updateAutomaticPlaylistCover(playlistId);
     refreshCollections();
     return true;
 }
@@ -355,7 +556,9 @@ void LibraryController::refreshCollections()
     for(const PlaylistRecord &playlist : m_repository.playlists()) {
         m_playlists.append(QVariantMap{{QStringLiteral("id"), playlist.id},
                                        {QStringLiteral("name"), playlist.name},
-                                       {QStringLiteral("count"), playlist.trackCount}});
+                                       {QStringLiteral("count"), playlist.trackCount},
+                                       {QStringLiteral("coverKey"), playlist.coverKey},
+                                       {QStringLiteral("coverCustom"), playlist.coverCustom}});
     }
     m_roots.clear();
     for(const LibraryRootRecord &root : m_repository.libraryRoots()) {
@@ -364,6 +567,61 @@ void LibraryController::refreshCollections()
                                    {QStringLiteral("enabled"), root.enabled}});
     }
     emit collectionsChanged();
+}
+
+QString LibraryController::recommendedPlaylistCover(
+    qint64 playlistId, const QVector<LibraryTrackRecord> &records) const
+{
+    QStringList candidates{QStringLiteral("vinyl"), QStringLiteral("compact-disc"),
+                           QStringLiteral("cassette"), QStringLiteral("music-note")};
+    QMap<QString, int> totals;
+    for(const LibraryTrackRecord &record : records) {
+        for(const QString &genre : record.track.genres.isEmpty()
+                 ? QStringList{record.track.genre} : record.track.genres) {
+            const QString normalized = genre.trimmed().toLower();
+            if(!normalized.isEmpty()) {
+                ++totals[normalized];
+            }
+        }
+    }
+    QString dominant;
+    int highest = 0;
+    for(auto it = totals.cbegin(); it != totals.cend(); ++it) {
+        if(it.value() > highest) {
+            dominant = it.key();
+            highest = it.value();
+        }
+    }
+    const QString genreSignature = dominant + QLatin1Char(' ') + totals.keys().join(QLatin1Char(' '));
+    if(genreSignature.contains(QStringLiteral("rock")) || genreSignature.contains(QStringLiteral("metal"))) {
+        candidates = {QStringLiteral("guitar"), QStringLiteral("drums"), QStringLiteral("vinyl")};
+    } else if(genreSignature.contains(QStringLiteral("elect")) || genreSignature.contains(QStringLiteral("dance"))
+              || genreSignature.contains(QStringLiteral("house")) || genreSignature.contains(QStringLiteral("techno"))) {
+        candidates = {QStringLiteral("waveform"), QStringLiteral("headphones"), QStringLiteral("speaker")};
+    } else if(genreSignature.contains(QStringLiteral("jazz")) || genreSignature.contains(QStringLiteral("blues"))) {
+        candidates = {QStringLiteral("trumpet"), QStringLiteral("piano"), QStringLiteral("microphone")};
+    } else if(genreSignature.contains(QStringLiteral("class")) || genreSignature.contains(QStringLiteral("soundtrack"))) {
+        candidates = {QStringLiteral("piano"), QStringLiteral("music-note"), QStringLiteral("compact-disc")};
+    } else if(genreSignature.contains(QStringLiteral("pop")) || genreSignature.contains(QStringLiteral("vocal"))) {
+        candidates = {QStringLiteral("microphone"), QStringLiteral("music-note"), QStringLiteral("compact-disc")};
+    }
+    const qsizetype index = static_cast<qsizetype>(qAbs(playlistId) + records.size()) % candidates.size();
+    return candidates.at(index);
+}
+
+void LibraryController::updateAutomaticPlaylistCover(qint64 playlistId)
+{
+    const QVector<PlaylistRecord> playlists = m_repository.playlists();
+    const auto iterator = std::find_if(playlists.cbegin(), playlists.cend(),
+                                       [playlistId](const PlaylistRecord &playlist) {
+        return playlist.id == playlistId;
+    });
+    if(iterator == playlists.cend() || iterator->coverCustom) {
+        return;
+    }
+    m_repository.setPlaylistCover(playlistId,
+                                  recommendedPlaylistCover(playlistId, m_repository.playlistTracks(playlistId)),
+                                  false);
 }
 
 void LibraryController::setError(const QString &message)
@@ -375,9 +633,9 @@ void LibraryController::setError(const QString &message)
     emit errorMessageChanged();
 }
 
-bool LibraryController::playRecords(const QVector<LibraryTrackRecord> &records)
+bool LibraryController::playRecords(const QVector<LibraryTrackRecord> &records, int startIndex)
 {
-    if(records.isEmpty()) {
+    if(records.isEmpty() || startIndex < 0 || startIndex >= records.size()) {
         return false;
     }
     QVector<Track> tracks;
@@ -387,7 +645,9 @@ bool LibraryController::playRecords(const QVector<LibraryTrackRecord> &records)
     }
     m_queue->clear();
     m_queue->appendTracks(std::move(tracks));
-    m_player->playIndex(0);
+    m_queue->setCurrentIndex(startIndex);
+    m_player->reshuffleUpcoming();
+    m_player->playIndex(startIndex);
     return true;
 }
 

@@ -40,6 +40,8 @@ public:
     void appendTracks(QVector<Track> tracks);
     bool removeTrack(int index);
     bool moveTrack(int from, int to);
+    bool shuffleAfterCurrent(quint32 seed);
+    bool clearAfterCurrent();
     void clear();
     const Track *trackAt(int index) const;
     const QVector<Track> &tracks() const;
@@ -47,6 +49,7 @@ public:
 signals:
     void countChanged();
     void currentIndexChanged();
+    void orderChanged();
 
 private:
     QVector<Track> m_tracks;

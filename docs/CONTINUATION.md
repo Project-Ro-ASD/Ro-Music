@@ -1,6 +1,6 @@
 # Ro-Music kalıcı devir ve devam belgesi
 
-Son güncelleme: 2026-08-21  
+Son güncelleme: 2026-08-22
 Belge dili: Türkçe  
 Amaç: Yeni ve konuşma bağlamı olmayan bir geliştiricinin projeyi yanlış varsayım
 yapmadan kaldığı yerden sürdürebilmesi.
@@ -17,7 +17,11 @@ uygulama sırasını birlikte taşır. Bir sonraki oturumda ilk okunacak dosya b
 4. `docs/ARCHITECTURE.md`
 5. `docs/ROADMAP.md`
 6. `docs/P0-VERIFICATION.md`
-7. Büyük ürün kararının ham kaynağı gerektiğinde
+7. `docs/P1-VERIFICATION.md`
+8. `docs/P2-VERIFICATION.md`
+9. `docs/P2.2-VERIFICATION.md`
+10. `docs/P2.3-VERIFICATION.md`
+9. Büyük ürün kararının ham kaynağı gerektiğinde
    `local-references/webchatgpt.txt`
 
 `local-references/webchatgpt.txt` 4.298 satırlık ilk ürün/tasarım konuşmasının ham
@@ -60,6 +64,7 @@ Bu kimlikler yayımlanmış sözleşme kabul edilir ve gerekçesiz değiştirilm
 
 - `2cdceb3 feat: bootstrap Ro-Music P0 prototype`
 - `95983ff test: harden Ro-Music P0 diagnostics`
+- `9b878e5 feat: checkpoint P0.6 and P1 library / P0.6 ve P1 kütüphane kontrol noktası`
 
 Bu devir belgesi hazırlanırken çalışma ağacı temizdi. Uzak Git deposu, GitHub
 release'i, RPM release'i veya Ro-ASD image entegrasyonu henüz yoktur. Repo işleri
@@ -222,8 +227,11 @@ Bölüm 11'de kayıtlıdır.
 - UI kuyruk panelini besler.
 
 P1 ile kuyruk SQLite'a kalıcı yazılır; current index, konum ve ses düzeyi yeniden
-açılışta duraklatılmış halde geri yüklenir. Remove, clear, yukarı/aşağı reorder ve
-save-as-playlist uygulanmıştır. Shuffle/repeat P2'ye ertelenmiştir.
+açılışta duraklatılmış halde geri yüklenir. Remove, yukarı/aşağı reorder ve
+save-as-playlist uygulanmıştır. `clearQueue`, çalan ve geçmiş parçaları koruyup
+yalnız mevcut parçadan sonraki kayıtları kaldırır. Genel shuffle/repeat P2'ye
+ertelenmiştir; kullanıcı isteğiyle yalnız çalma listesi ayrıntısındaki karıştırma
+P1 düzeltme turuna çekilmiştir.
 
 ### 7.5 P1 LibraryDatabase
 
@@ -277,15 +285,26 @@ medya dosyalarına hiçbir zaman yazmaz.
 
 ### 7.8 QML arayüzü
 
-`qml/Main.qml` mevcut P0 Now Playing prototipidir:
+`qml/Main.qml` artık yalnız uygulama kabuğunu ve yönlendirmeyi taşır. Ekranlar,
+paneller, diyaloglar ve ortak denetimler `qml/pages`, `qml/components` ve
+`qml/dialogs` altında ayrılmıştır:
 
-- 1180x760 varsayılan, 900x620 minimum pencere.
-- Sol sidebar, merkez Now Playing ve açılır sağ kuyruk paneli.
-- Kapak kaynaklı blur arka plan, color wash ve koyu gradient.
-- Büyük kapak, title, artist/album, WaveSeek, süreler, transport ve volume.
-- Dosya açma, kuyruk açma, fullscreen ve üç animasyon seçeneği.
-- Hata mesajı görünümü.
-- Klavye kısayolları: `Ctrl+O`, `Space`, `Ctrl+Right`, `Ctrl+Left`.
+- 1240x790 varsayılan, 940x640 minimum pencere.
+- Cover Theatre yönünde kapak odaklı Now Playing; palette kaynaklı arka plan,
+  WaveSeek, transport, süre ve volume.
+- Kütüphane veya çalma listesi ayrıntısı açıkken altta kalıcı mini oynatıcı;
+  yukarı okla Now Playing'e dönüş ve gezinirken seek/volume/transport/kuyruk.
+- Çalma listesi ayrıntısında içerik listesi, normal/karışık oynatma, seçili
+  parçadan oynatma, favori ve listeden kaldırma.
+- Seçili parçayla yeni liste oluşturma ve duplicate ekleme onayı.
+- `Sahne/Dengeli/Hafif` görsel kalite; ayrı `Tam/Azaltılmış/Kapalı` hareket modu.
+  Hafif görünüm kapak blur'unu yüklemez, hareket kapalı dekoratif animasyonu
+  sıfırlar. `AppSettings` tercihleri QSettings ile kalıcı tutar; tanı modu gerçek
+  kullanıcı ayarını okumaz veya yazmaz.
+- Sağ kuyruk panelinde temizleme eylemi açıkça “çalan parçadan sonrakileri” hedefler.
+- `Hariç tut` yerine açıklamalı `Alt klasörü tarama…` eylemi kullanılır.
+- Klavye kısayolları: `Ctrl+O`, `Space`, `Ctrl+Right`, `Ctrl+Left`, `Ctrl+L`,
+  `Ctrl+Up` ve kuyruk açıkken `Escape`.
 
 `qml/components/WaveSeek.qml`:
 
@@ -713,8 +732,11 @@ saha kapıları bundan ayrıdır.
 
 ### P1 — yerel kütüphane alfası
 
-Durum: uygulama ve otomatik kabul tamamlandı; gerçek kullanıcı kabul turu
-bekleniyor. Ayrıntı Bölüm 7.5 ve `docs/P1-VERIFICATION.md` içindedir.
+Durum: tamamlandı. Kuyruk temizleme, çalma listesi ayrıntısı/duplicate/oluşturma,
+koleksiyon, mini oynatıcı ve seek yüzeyi düzeltmeleri uygulandı; Debug ve Release
+13/13 test ile `qmllint` temiz geçti. Kullanıcı ikinci gerçek Plasma/Wayland
+turunu ve P1 ürün kapısının kapanmasını 2026-08-22 tarihinde kabul etti. Ayrıntı
+Bölüm 7.5 ve `docs/P1-VERIFICATION.md` içindedir.
 
 - XDG Music dizini, birden fazla library root ve exclusion listesi uygulandı.
 - `QFileSystemWatcher`/inotify ve 60 saniyelik uzlaştırmayla artımlı tarama uygulandı.
@@ -1163,11 +1185,253 @@ configure edilmelidir. Kullanıcı değişikliklerini temizlemek için `git rese
 5. Başıboş test süreci var mı `pgrep -a ro-music` ve gerekiyorsa
    `systemctl --user status ro-music-manual-test.service` ile denetle.
 6. Güncel Debug/Release ve gerçek PipeWire P0.6 test tabanını koru.
-7. P1 otomatik kanıtını `docs/P1-VERIFICATION.md` üzerinden koru.
-8. Kullanıcıyla P1 gerçek kabul listesini tamamla ve sonuçları aynı dosyaya yaz.
-9. Kullanıcı kabulünde bulunan P1 hatalarını kapat; kabul tamamlanmadan P2'ye geçme.
+7. Kapanmış P1 kanıtını `docs/P1-VERIFICATION.md` üzerinden koru.
+8. P2 kapsamını kullanıcıyla kararlaştır; konuşmayı uygulama izni sayma.
+9. P2 için seçilen ilk dilim açıkça onaylanmadan kod değişikliğine başlama.
 10. Tanı/test çalışmalarının gerçek kullanıcı DB'sini açmaması ve kaynak müzik
     dosyalarına yazılmaması sınırlarını koru.
+
+## 23. 2026-08-21 ikinci tasarım/masaüstü kabuğu dalgası
+
+- Klasör kökleri, tarama, alt klasör hariç tutma, görünüm/hareket ayarları ve
+  tek seferlik `Dosya Aç` eylemi yeni Ayarlar sayfasında toplandı.
+- Sidebar yalnız Şimdi Çalıyor, Kütüphane, Çalma Listeleri ve Ayarlar ana
+  rotalarını taşır. Kuyruk yalnız sağ üst araç düğmesinden açılır.
+- Sidebar ve kuyruk fareyle yeniden boyutlandırılabilir; genişlikler QSettings
+  içinde kalıcıdır. Sidebar tamamen kapanınca sol alt düğme veya sol ekran
+  kenarından sürükleme ile geri gelir. Kuyruk kapanınca üst kuyruk düğmesiyle
+  varsayılan genişliğe döner.
+- Mini oynatıcıdan Now Playing'e çıkış kaynak ekranı saklar. Yalnız böyle bir
+  kaynak varsa aşağı ok görünür ve kullanıcı playlist/ayar/kütüphane bağlamına
+  geri döner.
+- SQLite şema sürümü 3, çalma listesi için `cover_key` ve `cover_custom`
+  alanlarını ekler. On iki koyu vektörel stok kapak kaynak içinde paketlenir;
+  otomatik seçim tür metadata kümesine göre yapılır ve elle seçim kalıcıdır.
+- Kütüphane bölüm düğmeleri ikonlu, kapsül biçimli ve görünür seçili duruma
+  geçirildi. Liste/kuyruk klavye seçimi, Enter ile oynatma ve masaüstü kaydırma
+  çubukları eklendi.
+- Dynamic seek, kapaktan türetilen çift renkli shader, etkileşim zaman balonu ve
+  nefes alan tutamaç kullanır. Faz ilerlemesi Qt `FrameAnimation` ile ekran
+  karelerine senkrondur; Azaltılmış/Kapalı hareket seçenekleri korunur.
+- Güncel kullanıcı doğrulama çıktısı `build-release/bin/ro-music` dosyasıdır;
+  2026-08-22 geri bildirim turu sonrasında yeniden oluşturuldu.
+
+## 24. 2026-08-22 ikinci gerçek kullanıcı geri bildirim adayı
+
+- Çalma listesi kartlarının alt eylem satırı kart yüksekliğinin dışına taşıyordu;
+  kart/cell yüksekliği ve iç ritim birlikte düzeltildi, kapak eylemi için gerçek
+  görsel simgesi kullanıldı.
+- Albüm, sanatçı ve tür kartları yalnız çift tıkla oynatmak yerine tek tık veya
+  Enter ile ayrıntı sayfasına açılır; içerik incelenip istenen parçadan oynatılır.
+- Çalma listesi ayrıntısına `Şarkı ekle` akışı eklendi. Tüm kütüphane görünür;
+  arama, sanatçı ve seçilen sanatçıya ait albüm filtresi birlikte çalışır. Birden
+  fazla parça tek atomik veritabanı işlemiyle eklenir, listedeki mevcut parçalar
+  açıkça işaretlenir.
+- Parça satırındaki çalma listesi menüsü varsayılan platform menüsünden çıkarılıp
+  Ro yüzey, vurgu, hover ve klavye odağı kullanan özel popup'a taşındı.
+- Mini oynatıcının düz seek slider'ı aynı yaşayan `WaveSeek` bileşeninin kompakt
+  biçimine dönüştü. Ses slider'ı yalnız basılı/klavye odaklı olduğunda renkli
+  eşitleyici ve tutamaç nabzı gösterir; Reduced/Off ayarları korunur.
+- Ana seek shader'ının ilk görsel adayı sürekli sinüs yerine playhead arkasında
+  yoğunlaşan, iki renkli, köşeli geniş tepe kümeleri üretiyordu. Sonraki gerçek
+  kullanıcı geri bildirimleri bu yönü reddetti; güncel karar Bölüm 26'dadır.
+- QML incelemesi sonrası sekme durumunun tek sahibi ana pencere oldu; menü tek
+  paylaşılan popup'a ve sabit kayıt kimliğine geçirildi. Toplu ekleme ekranındaki
+  playlist üyeliği N ayrı sorgu yerine tek SQL sorgusunda alınır.
+- Debug ve Release derlemeleri, ikisinde de 13/13 CTest, `qmllint`, `git diff
+  --check` ve iki yazılım-render tanı koşusu başarılıdır. Now Playing tanısında
+  shader etkin ve derleme günlüğü boştur. Bölüm 26'daki son görsel tur kullanıcı
+  tarafından kabul edilmiş ve P1 ürün kapısı kapanmıştır.
+
+## 25. 2026-08-22 görsel düzeltme geri bildirimi
+
+- Kullanıcı ilk köşeli seek adayını açıkça reddetti: çizgi One UI referansındaki
+  bütünleşik renk yüzeyi yerine küçük, soluk ve kırık bir titreşim gibi
+  görünüyordu. Ardından yüksekliği ve alanı büyütülen ikinci köşeli aday da
+  kullanıcının son geri bildiriminde istenen animasyona yakın bulunmadı.
+- Albüm, sanatçı ve türlerin küçük metin kutuları kaldırıldı. Kartın tamamı Qt
+  `AbstractButton` oldu; fare tıklaması ve GridView Enter akışı aynı
+  `collectionOpened` yoluna gider. Albümler plak, sanatçılar isimden kararlı
+  seçilen vektörel avatar, türler ise vektörel spektrum görseli kullanır.
+- `İçeriği aç`, başarılı tarama özeti ve kenar çubuğundaki Ayarlar açıklaması
+  kaldırıldı. Kütüphane altında yalnız gerçek hata olduğunda hata metni kalır.
+- Volume animasyonu `activeFocus` boyunca çalışmaz. Fare basılıyken veya klavye
+  ile değer gerçekten değişirken etkinleşir; etkileşim bırakılınca sabit duruma
+  döner.
+- Kartlar ayrı Qt önizlemesinde görsel olarak kontrol edildi. Debug/Release
+  derlemeleri, her ikisinde 13/13 CTest, `qmllint`, `git diff --check`, Library ve
+  Now Playing tanıları başarılıdır; shader günlüğü boştur.
+
+## 26. 2026-08-22 Samsung referanslı tamamlanan-alan yüzeyi — kabul edildi
+
+- Kullanıcının İngilizce açıklaması ve yerel Samsung videosu görsel kaynak olarak
+  kullanıldı. Önceki oynatma başı gerisindeki kısa yerel tepe yorumu reddedildi.
+  Kabul edilen yüzey ilerleme çubuğunun başından oynatma başına kadar, yani
+  tamamlanan bölgenin yüzde yüzünde kesintisiz uzanır.
+- Alt kontur düz tabana kilitlidir ve hiçbir parça tabanın altına geçmez. Yalnız
+  üst kontur 2–4 geniş, sığ, asimetrik kabarıklık oluşturur. Dört temsili siluet
+  arasında yavaş geçiş yapılır; şekil sağa/sola taşınmaz, waveform veya equalizer
+  gibi davranmaz.
+- Ripple rengi evrensel pembe/mor/camgöbeği sabitlerinden çıkarıldı. Ana ve mini
+  oynatıcı kapağın `accent` ve `complementaryAccent` palet değerlerini shader'a
+  verir; iki renk sakin bir oranda karışır. Sessiz parçalarda yüzey tamamen
+  kaybolmasın diye düşük bir görünürlük tabanı vardır.
+- Tam hareket modunda yalnız üst kontur sakin biçimde değişir; duraklatıldığında
+  faz ilerlemesi durur. Azaltılmış mod statik dolu yüzey, Kapalı mod düz çizgi
+  gösterir. Oynatma başından sonraki inaktif bölüm her modda düz kalır.
+- Sürükleme davranışı değiştirilmedi: hareket sırasında yalnız görsel önizleme,
+  bırakmada tek `seekRequested` ve dolayısıyla tek backend seek korunur.
+- Debug ve Release derlemeleri, her ikisinde 13/13 CTest, proje CMake
+  `ro-music_qmllint` hedefi ve `git diff --check` başarılıdır. Gerçek kapakla
+  salt-okunur tanıda shader etkin ve log boştur. Kullanıcı görsel sonucu kabul
+  etmiş ve bununla birlikte P1 ürün kapısını kapatmıştır.
+
+## 27. 2026-08-22 P2.1 karıştırma, tekrar ve kuyruk sıralama adayı
+
+- `PlaybackController` artık kalıcı `shuffleEnabled` ve üç durumlu `repeatMode`
+  özelliklerini taşır. Karıştırma mevcut/geçmiş öneki koruyup yalnız gelecek
+  parçaları değiştirir; tekrar `Kapalı/Parça/Kuyruk` sözleşmesidir.
+- `QueueModel::shuffleAfterCurrent` sabit çekirdekle test edilebilir fiziksel sıra
+  değişimi yapar. Elle sıra değişimi ve karıştırma `orderChanged` sinyaliyle
+  gapless adayını yeniler.
+- Gapless URI önceden kuyruğa alınmışken kip veya sıra değiştirilirse mevcut parça
+  seek güvenlik yolu üzerinden sabitlenir; eski URI'nin yeni indeks metadata'sıyla
+  çalması engellenir.
+- `AppSettings` karıştırma/tekrar tercihini QSettings içinde saklar. Tanı modu
+  bellekte davranışı değiştirebilir fakat gerçek kullanıcı ayarına yazmaz.
+- MPRIS Player adaptor'ü standardın `Shuffle` ve `LoopStatus` özelliklerini
+  okunabilir/yazılabilir olarak yayımlar; gezinme yetenekleri kuyruk tekrarıyla
+  birlikte güncellenir.
+- Ana ve mini oynatıcı aynı beşli transport grubunu kullanır. Oynat düğmesi iki
+  tarafta ikişer düğmeyle optik merkezde kalır. Kuyrukta fare/dokunma tutamağı ve
+  klavye yukarı/aşağı sıralaması vardır.
+- Debug ve Release derlemeleri ile her ikisinde 15/15 CTest başarılıdır;
+  `qmllint` ve `git diff --check` temizdir. İzole D-Bus testinde `Shuffle` ve
+  `LoopStatus` dışarıdan okunup yazılmıştır. Now Playing ve mini oynatıcı görsel
+  tanıları taşma göstermemiştir.
+- Gerçek Plasma turunda MPRIS servisi ve `PlaybackStatus` okunmasına rağmen
+  `Metadata` isteğinin takıldığı görüldü. Kütüphane kimliği `library:42` içindeki
+  `:` karakteri geçersiz D-Bus nesne yolu üretiyordu. `MprisTrackId` yardımcı
+  katmanı ham kimliği kararlı SHA-256 yoluna dönüştürüyor; özel gerileme testi
+  yeşildir. Yeni Release ikilisinin izole D-Bus testinde `Metadata` tam döndü ve
+  `PlaybackStatus=Playing` okundu. Yeni ikiliyle gerçek Plasma medya denetleyicisi
+  yeniden sınanmalıdır.
+- Ürün hükmü: P2.1 otomatik kapısı yeşildir, ancak
+  `docs/P2-VERIFICATION.md` gerçek kullanıcı listesi de 2026-08-22 tarihinde
+  tamamlandı. MPRIS düzeltmesi sonrası KDE medya denetleyicisi parçayı doğru
+  gösterdi; P2.1 ürün kapısı kapandı ve sıradaki dilim P2.2'dir.
+
+## 28. 2026-08-22 P2.2 KDE sistem tepsisi ve bildirim adayı
+
+- KDE Frameworks 6 `KStatusNotifierItem` ile yerel Plasma sistem tepsisi eklendi.
+  Simge `Active` olarak kaydolur; araç ipucu güncel parçayı, bağlam menüsü
+  göster/önceki/oynat-duraklat/sonraki/çık eylemlerini taşır. Sol tıklama pencereyi
+  gösterip gizler, orta tıklama oynat/duraklat yapar.
+- `KNotification` ve kurulan `org.roasd.RoMusic.notifyrc` ile yeni parça gerçekten
+  çalmaya geçtiğinde başlık, sanatçı/albüm, kapak ve eylem içeren düşük öncelikli
+  masaüstü bildirimi gönderilir.
+- GStreamer yüklemede geçici `Loading → Stopped → Paused → Playing` dizisi
+  ürettiği için bildirim bekleme durumu `Stopped` aşamasında silinmez. Oturumdan
+  duraklatılmış gelen parça ise kısa zaman kapısından sonra bildirimsiz kalır.
+- Tepsi Qt Widgets tabanlı KDE API'si istediği için uygulama `QApplication`
+  kullanır; QML pencere düzeni ve normal kapatma davranışı değiştirilmemiştir.
+- Yalıtılmış D-Bus testinde tepsi kaydı, `Active` durumu, `/MenuBar`, MPRIS ile
+  çalma, araç ipucu ve `Notifications.Notify` çağrısı birlikte doğrulandı. Son
+  Debug/Release, CTest ve QML denetim sonuçları `docs/P2.2-VERIFICATION.md`
+  içindedir.
+- Kullanıcı gerçek Plasma sonucunu güzel bulduğunu ve plandan devam edilmesini
+  belirtti. `docs/P2.2-VERIFICATION.md` kabul listesi kapatıldı; P2.2 ürün kapısı
+  kapalıdır. Genel kısayollar ayrı/isteğe bağlı karardır; sıradaki dilim P2.3
+  çıkış aygıtı, codec ve suspend/aygıt kaybı tanısıdır.
+
+## 29. 2026-08-22 P2.3 ses çıkışı, tanı ve güç olayı adayı
+
+- `AudioOutputManager`, GStreamer `GstDeviceMonitor` ile PipeWire
+  `Audio/Sink` düğümlerini izler. Ayarlarda her zaman güvenli sistem varsayılanı
+  ve bağlı gerçek çıkışlar gösterilir; seçim kimliği/adı QSettings'te kalıcıdır.
+- Seçili aygıt kaybolduğunda kayıtlı tercih silinmez. Etkin çıkış geçici olarak
+  sistem varsayılanına iner; aynı `node.name` geri geldiğinde otomatik seçilir.
+- Playback hattı normal modda açık `pipewiresink` kullanır ve seçili çıkışı
+  `target-object` ile hedefler. Çıkış değişiminde parça/konum/çalma niyeti
+  korunur.
+- Ayarlar içindeki tanı kartı kaynak codec, bitrate, örnekleme ve kanal bilgisiyle
+  gerçekten uzlaştırılmış PipeWire çıkış biçimini ayrı gösterir. Eksik codec veya
+  GStreamer eklentisi kullanıcıya tanı hatası olarak iletilir; otomatik paket
+  kurma yapılmaz.
+- `PowerEventMonitor`, systemd-logind `PrepareForSleep` sinyalini oynatıcıya
+  taşır. Yalnız askı öncesinde çalan parça uyanışta devam eder; önceden
+  duraklatılmış parça başlamaz. Uyanışta ses çıkışı yeniden kurulur ve aygıt
+  listesi gecikmeli yenilenir.
+- Gerçek PipeWire turu yeni bir kilitlenme buldu: duraklatılmış pipeline'a
+  doğrudan `FLUSH` seek verilmesi ana GStreamer iş parçacığı ile PipeWire ana
+  döngüsünde kilit terslenmesi oluşturuyordu. Geri yükleme artık ses kapalıyken
+  `PLAYING -> seek -> PAUSED` sırasıyla yapılır. Aynı senaryo düzeltme sonrası
+  0,38 saniyede geçti.
+- Debug/Release 16/16 CTest, iki yapılandırmada QML denetimi, desktop/AppStream,
+  DESTDIR kurulum, paylaşılan kitaplık ve `git diff --check` temizdir. Gerçek
+  PipeWire playback paketi 14/14 geçmiştir.
+- Yeni Release uygulaması `ro-music-p23-manual.service` altında gerçek KDE
+  oturumunda çalışır. `wpctl status`, Ro-Music akışını Ryzen analog stereo
+  çıkışına bağlı ve duraklatılmış gösterdi.
+- P2.3 teknik adayı hazırdır; ayrıntılı kanıt ve gerçek kullanıcı listesi
+  `docs/P2.3-VERIFICATION.md` içindedir. Kullanıcı 2026-08-22 tarihinde her şeyin
+  yerinde ve yolunda göründüğünü bildirip plandan devam edilmesini onayladı;
+  fiziksel aygıt, suspend/resume, çıkış değiştirme ve codec tanı kabul listesi
+  kapandı. P2.3 ürün kapısı kapalıdır; sıradaki dilim P2.4 ReplayGain/R128'dir.
+
+## 30. 2026-08-22 P2.4 ReplayGain/R128 uygulama adayı
+
+- Ayarlara kalıcı `Kapalı / Parça / Albüm` ses düzeyi dengeleme seçimi eklendi.
+  Varsayılan kapalıdır ve tanı modu kullanıcı ayarına yazmaz.
+- Etkin ses zinciri `F32LE -> rgvolume -> rglimiter -> level/spectrum` olarak
+  kurulur. `pre-amp=0`, `headroom=0` ve etiketsiz dosya için
+  `fallback-gain=0 dB` kullanılır; tepe sınırlayıcı yalnız güvenlik katmanıdır.
+- GStreamer klasik ReplayGain ve EBU R128 etiketlerini okur; R128 aynı kapsamda
+  önceliklidir. Albüm modu albüm kazancını, yoksa parça kazancını kullanır.
+- Mod değişiminde parça, konum, kullanıcı ses seviyesi ve çalıyor/duraklatılmış
+  niyeti korunur. Dosya veya etiket yazımı yoktur.
+- Tanı kartı etiket ailesini, hedef/uygulanan dB kazancını ve limiter durumunu
+  gösterir. Etiketsiz dosyada 0 dB açıkça görünür.
+- Güncel Debug ve Release testleri 16/16, iki yapılandırmada QML denetimi ve
+  etiket önceliği testleri geçti. Gerçek ekran kartı Release ayarlar smoke turu
+  başarılıdır.
+- Bu Codex kabında offscreen Qt turu arayüzden önce zaman aşımına uğradı ve
+  kısıtlı süreç kullanıcı PipeWire oturumuna erişemedi. Yetki yükseltmesi platform
+  kullanım sınırında reddedildi. Bu açıklar ürün hatası gibi gizlenmemiştir.
+- Yeni Release ikilisi şu an doğrudan çalıştırılmıştır. Gerçek kullanıcı dinleme,
+  mod geçişi, kalıcılık ve etiketsiz dosya kabul listesi
+  `docs/P2.4-VERIFICATION.md` içindedir. Bu tur bitmeden P2.4 kapatılmaz ve P2.5'e
+  geçilmez.
+- 2026-08-24 gerçek kullanıcı PipeWire oturumunda playback paketi 16/16 geçti;
+  önceki ortam kaynaklı teknik PipeWire açığı kapandı. P2.4 için yalnız öznel
+  dinleme ve arayüz kullanıcı kabul listesi kalmıştı.
+- Kullanıcı kontrollü ReplayGain, albüm, R128 ve etiketsiz FLAC turunda sorun
+  görmediğini 2026-08-24 tarihinde bildirdi. Sekiz maddelik kullanıcı listesi
+  kapandı; P2.4 ürün kapısı tamamlandı. Sıradaki çalışma P2.5 kapsam kararıdır.
+
+## 31. 2026-08-24 KDE MPRIS seek sınırı düzeltme adayı
+
+- Kullanıcı, Plasma medya denetleyicisindeki zaman çubuğunu çok ileri taşımanın
+  aralıklı olarak sonraki parçaya geçirdiğini bildirdi. Bu KDE'ye özgü tek taraflı
+  bir hata değildir: Ro-Music mutlak `SetPosition` ve göreli `Seek` komutlarını
+  aynı `seekMs` sıkıştırmasına veriyor, süre dışı mutlak değer parça sonuna
+  dönüştürülüp GStreamer `EOS` olayı üretebiliyordu.
+- Mutlak `SetPosition` artık parça kimliğini ve `0..duration` mikrosaniye
+  aralığını doğrular. Eski kimlik, negatif değer ve süreyi aşan değer yok sayılır;
+  geçerli tam-son isteği 250 ms içeride tutulur.
+- Göreli `Seek` ayrı sözleşmedir. İleri ofset kalan süreye eşit veya büyükse
+  doğrudan `next()` çağrılır; geriye taşma sıfıra indirilir. Böylece sonucu
+  GStreamer zamanlamasına bırakan belirsiz yol kaldırıldı.
+- `MprisTrackIdTest` sınır politikasına eski kimlik, negatif/süre dışı mutlak
+  değer, tam/sona yakın değer, göreli son taşması, başlangıcın altına taşma ve
+  sıfır ofset kapsamı ekler.
+- 2026-08-24 Debug ve Release derlemeleri, her ikisinde 16/16 CTest,
+  iki yapılandırmada `ro-music_qmllint` ve `git diff --check` başarılıdır.
+- Çalışan eski Release sürecine dokunulmadı. Kullanıcı yeni ikiliyi yeniden
+  başlatıp KDE zaman çubuğunda yeniden sınadı ve 2026-08-24 tarihinde sorunun
+  çözülmüş göründüğünü bildirerek MPRIS seek gerilemesini kapattı.
+  `docs/P2-VERIFICATION.md` kabul maddesi tamamlandı; P2.4 ve P2.5 kapı hükmü
+  değişmemiştir.
 
 ## 22. Sonraki geliştirici için net hüküm
 
@@ -1180,6 +1444,20 @@ sessizlik/stop/reddedilmiş tıklama görmüştü; P0.6 bunun istek fırtınası
 durum yarışı ve gerçek PipeWire yeniden yapılandırma kilitlenmesi köklerini
 kapattı. Aynı kullanıcı seek, animasyon, transport, palette ve dairesel oynat
 düğmesi düzeltmelerini gerçek ekranda kabul etti. P0.6 tamamlandı. P1 yerel
-kütüphane uygulaması ve otomatik kabul kapısı tamamlandı; gerçek kullanıcı P1
-kabul turu henüz yapılmadı. Bu tur ve yukarıdaki saha kapıları kapanmadan genel
-dağıtıma hazır olduğu söylenemez.
+kütüphanesinin iki gerçek kullanıcı turu tamamlandı; bulunan kuyruk, çalma listesi,
+koleksiyon, gezinti ve seek yüzeyi eksikleri kod/test ve kullanıcı kabulü düzeyinde
+kapatıldı. P1 ürün kapısı 2026-08-22 tarihinde kapandı. Bu sonuç ürünün genel
+dağıtıma hazır olduğu anlamına gelmez; P2 ve sonraki saha kapıları ayrıdır.
+P2.1 karıştırma, tekrar ve kuyruk sürükleme ile P2.2 sistem tepsisi/bildirimler
+otomatik ve gerçek kullanıcı kapılarından geçmiştir. İsteğe bağlı genel
+kısayollar ayrı karardır. P2.3 ses çıkışı ve tanı otomatik/teknik ve gerçek
+kullanıcı kapılarından geçmiştir. P2.4 ReplayGain/R128
+`Kapalı/Parça/Albüm` ve limiter güvenliği gerçek PipeWire 16/16 turu ve kullanıcı
+dinleme kabulüyle tamamlanmıştır. P2.1–P2.4 kapıları kapalıdır. Güncel sonraki iş
+P2.5 büyük kütüphane model borcunun kapsamını netleştirmektir; kod uygulaması için
+ayrı açık onay gerekir. Kullanıcı 2026-08-24 tarihinde bu onayı verdi: P2.5 yalnız
+ölçeklenebilir koleksiyon modelleri, 50.000 parça kapısının korunması ve
+Dolphin'dan yerel dosya/klasör sürükle-bırak kapsamındadır. EQ/DSP, gerçek
+waveform, KGlobalAccel ve ağ metadata'sı dahil değildir. KDE Connect cihazı bağlı
+olmadığı için gerçek cihaz kabulü kullanıcının kararıyla P4 entegrasyonundan hemen
+önceye ertelendi; geçmiş sayılmayacaktır.

@@ -1,0 +1,376 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls.Basic as Controls
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import org.roasd.RoMusic
+import "../components"
+
+Item {
+    id: root
+    objectName: "settingsPage"
+    required property var libraryController
+    required property var player
+    required property var audioOutputs
+    required property color foregroundColor
+    required property color mutedColor
+    required property color accentColor
+    required property int animationMode
+    required property int visualQuality
+
+    signal addFolderRequested()
+    signal exclusionRequested(real rootId)
+    signal openFilesRequested()
+    signal animationModeRequested(int mode)
+    signal visualQualityRequested(int quality)
+
+    Flickable {
+        anchors.fill: parent
+        contentWidth: width
+        contentHeight: contentColumn.implicitHeight + Theme.space6 * 2
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+
+        ColumnLayout {
+            id: contentColumn
+            width: Math.min(parent.width - Theme.space6 * 2, 980)
+            x: Math.round((parent.width - width) / 2)
+            y: Theme.space6
+            spacing: Theme.space5
+
+            Text {
+                text: qsTr("Ayarlar")
+                color: root.foregroundColor
+                font.pixelSize: Theme.typeHero
+                font.bold: true
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: appearanceColumn.implicitHeight + Theme.space5 * 2
+                radius: Theme.radiusHero
+                color: Theme.surfaceGlass
+                border.width: 1
+                border.color: Theme.divider
+                ColumnLayout {
+                    id: appearanceColumn
+                    anchors.fill: parent
+                    anchors.margins: Theme.space5
+                    spacing: Theme.space3
+                    Text { text: qsTr("Görünüm ve hareket"); color: root.foregroundColor; font.pixelSize: Theme.typeTitle; font.bold: true }
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("Eski veya düşük güçlü bilgisayarlarda Hafif görünümü ve Hareket kapalı seçeneğini kullanabilirsin.")
+                        color: root.mutedColor
+                        font.pixelSize: Theme.typeBody
+                        wrapMode: Text.Wrap
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Theme.space3
+                        Text { Layout.preferredWidth: 170; text: qsTr("Görsel kalite"); color: root.foregroundColor; font.pixelSize: Theme.typeBody }
+                        RoComboBox {
+                            Layout.fillWidth: true
+                            model: [qsTr("Sahne"), qsTr("Dengeli"), qsTr("Hafif")]
+                            currentIndex: root.visualQuality
+                            foregroundColor: root.foregroundColor
+                            mutedColor: root.mutedColor
+                            accentColor: root.accentColor
+                            onActivated: index => root.visualQualityRequested(index)
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Theme.space3
+                        Text { Layout.preferredWidth: 170; text: qsTr("Animasyon düzeyi"); color: root.foregroundColor; font.pixelSize: Theme.typeBody }
+                        RoComboBox {
+                            Layout.fillWidth: true
+                            model: [qsTr("Tam hareket"), qsTr("Azaltılmış"), qsTr("Hareket kapalı")]
+                            currentIndex: root.animationMode
+                            foregroundColor: root.foregroundColor
+                            mutedColor: root.mutedColor
+                            accentColor: root.accentColor
+                            onActivated: index => root.animationModeRequested(index)
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: libraryColumn.implicitHeight + Theme.space5 * 2
+                radius: Theme.radiusHero
+                color: Theme.surfaceGlass
+                border.width: 1
+                border.color: Theme.divider
+                ColumnLayout {
+                    id: libraryColumn
+                    anchors.fill: parent
+                    anchors.margins: Theme.space5
+                    spacing: Theme.space3
+                    RowLayout {
+                        Layout.fillWidth: true
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Text { text: qsTr("Müzik kütüphanesi"); color: root.foregroundColor; font.pixelSize: Theme.typeTitle; font.bold: true }
+                            Text { text: qsTr("Taranacak klasörleri ve hariç tutulan alt klasörleri burada yönet."); color: root.mutedColor; font.pixelSize: Theme.typeBody }
+                        }
+                        Controls.BusyIndicator { running: root.libraryController.scanning; visible: running; Layout.preferredWidth: 30; Layout.preferredHeight: 30 }
+                        RoButton {
+                            text: qsTr("Yeniden tara")
+                            iconName: "view-refresh"
+                            foregroundColor: root.foregroundColor
+                            accentColor: root.accentColor
+                            enabled: root.libraryController.ready && !root.libraryController.scanning
+                            onClicked: root.libraryController.rescan()
+                        }
+                        RoButton {
+                            text: qsTr("Klasör ekle")
+                            iconName: "folder-new"
+                            prominent: true
+                            foregroundColor: root.foregroundColor
+                            accentColor: root.accentColor
+                            onClicked: root.addFolderRequested()
+                        }
+                    }
+                    Repeater {
+                        model: root.libraryController.roots
+                        delegate: Rectangle {
+                            id: folderRow
+                            required property var modelData
+                            Layout.fillWidth: true
+                            implicitHeight: 66
+                            radius: Theme.radiusMedium
+                            color: Qt.rgba(1, 1, 1, 0.045)
+                            border.width: 1
+                            border.color: Theme.divider
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.margins: Theme.space3
+                                spacing: Theme.space3
+                                Controls.CheckBox {
+                                    checked: folderRow.modelData.enabled
+                                    Accessible.name: qsTr("Bu klasörü tara")
+                                    onToggled: root.libraryController.setRootEnabled(folderRow.modelData.id, checked)
+                                }
+                                Kirigami.Icon { source: "folder-music-symbolic"; color: root.mutedColor; Layout.preferredWidth: 24; Layout.preferredHeight: 24 }
+                                Text { Layout.fillWidth: true; text: folderRow.modelData.path; color: root.foregroundColor; font.pixelSize: Theme.typeBody; elide: Text.ElideMiddle }
+                                RoButton {
+                                    text: qsTr("Alt klasörü hariç tut…")
+                                    iconName: "folder-locked"
+                                    quiet: true
+                                    foregroundColor: root.mutedColor
+                                    accentColor: root.accentColor
+                                    Controls.ToolTip.visible: hovered
+                                    Controls.ToolTip.text: qsTr("Seçeceğin alt klasör kütüphane taramasına katılmaz; dosyalar silinmez.")
+                                    onClicked: root.exclusionRequested(folderRow.modelData.id)
+                                }
+                            }
+                        }
+                    }
+                    Text {
+                        visible: root.libraryController.roots.length === 0
+                        text: qsTr("Henüz müzik klasörü eklenmedi.")
+                        color: root.mutedColor
+                        font.pixelSize: Theme.typeBody
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: audioColumn.implicitHeight + Theme.space5 * 2
+                radius: Theme.radiusHero
+                color: Theme.surfaceGlass
+                border.width: 1
+                border.color: Theme.divider
+                ColumnLayout {
+                    id: audioColumn
+                    anchors.fill: parent
+                    anchors.margins: Theme.space5
+                    spacing: Theme.space3
+                    RowLayout {
+                        Layout.fillWidth: true
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Text {
+                                text: qsTr("Ses çıkışı, ses düzeyi ve tanı")
+                                color: root.foregroundColor
+                                font.pixelSize: Theme.typeTitle
+                                font.bold: true
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: qsTr("PipeWire çıkışını seç, ReplayGain/R128 ses düzeyi dengelemesini yönet ve gerçek ses zincirini gör.")
+                                color: root.mutedColor
+                                font.pixelSize: Theme.typeBody
+                                wrapMode: Text.Wrap
+                            }
+                        }
+                        RoButton {
+                            text: qsTr("Yenile")
+                            iconName: "view-refresh"
+                            quiet: true
+                            foregroundColor: root.mutedColor
+                            accentColor: root.accentColor
+                            onClicked: root.audioOutputs.refresh()
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Theme.space3
+                        Text {
+                            Layout.preferredWidth: 170
+                            text: qsTr("Çıkış aygıtı")
+                            color: root.foregroundColor
+                            font.pixelSize: Theme.typeBody
+                        }
+                        RoComboBox {
+                            Layout.fillWidth: true
+                            model: root.audioOutputs.devices
+                            textRole: "name"
+                            currentIndex: root.audioOutputs.selectedDeviceIndex
+                            foregroundColor: root.foregroundColor
+                            mutedColor: root.mutedColor
+                            accentColor: root.accentColor
+                            onActivated: index => root.audioOutputs.selectDevice(
+                                root.audioOutputs.devices[index]["id"])
+                        }
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        visible: root.audioOutputs.statusMessage.length > 0
+                        text: root.audioOutputs.statusMessage
+                        color: root.audioOutputs.selectedDeviceAvailable ? root.accentColor : Theme.danger
+                        font.pixelSize: Theme.typeCaption
+                        wrapMode: Text.Wrap
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Theme.space3
+                        Text {
+                            Layout.preferredWidth: 170
+                            text: qsTr("Ses düzeyi dengeleme")
+                            color: root.foregroundColor
+                            font.pixelSize: Theme.typeBody
+                        }
+                        RoComboBox {
+                            Layout.fillWidth: true
+                            enabled: root.player.replayGainAvailable
+                            model: [qsTr("Kapalı"), qsTr("Parça"), qsTr("Albüm")]
+                            currentIndex: root.player.replayGainMode
+                            foregroundColor: root.foregroundColor
+                            mutedColor: root.mutedColor
+                            accentColor: root.accentColor
+                            onActivated: index => root.player.setReplayGainMode(index)
+                        }
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("Parça modu her şarkıyı benzer algılanan düzeye getirir. Albüm modu, albüm içindeki bilinçli ses farklarını korur. Etiketsiz dosyalar değiştirilmez.")
+                        color: root.mutedColor
+                        font.pixelSize: Theme.typeCaption
+                        wrapMode: Text.Wrap
+                    }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: diagnosticColumn.implicitHeight + Theme.space4 * 2
+                        radius: Theme.radiusMedium
+                        color: Qt.rgba(1, 1, 1, 0.045)
+                        border.width: 1
+                        border.color: Theme.divider
+                        ColumnLayout {
+                            id: diagnosticColumn
+                            anchors.fill: parent
+                            anchors.margins: Theme.space4
+                            spacing: Theme.space2
+                            Text {
+                                text: qsTr("Kaynak ve çözücü")
+                                color: root.mutedColor
+                                font.pixelSize: Theme.typeCaption
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: root.player.sourceAudioDescription
+                                color: root.foregroundColor
+                                font.pixelSize: Theme.typeBody
+                                wrapMode: Text.Wrap
+                            }
+                            Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.divider }
+                            Text {
+                                text: qsTr("ReplayGain / R128")
+                                color: root.mutedColor
+                                font.pixelSize: Theme.typeCaption
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: root.player.replayGainDescription
+                                color: root.foregroundColor
+                                font.pixelSize: Theme.typeBody
+                                wrapMode: Text.Wrap
+                            }
+                            Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.divider }
+                            Text {
+                                text: qsTr("İşlenen PipeWire çıkışı")
+                                color: root.mutedColor
+                                font.pixelSize: Theme.typeCaption
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: root.player.outputAudioDescription
+                                color: root.foregroundColor
+                                font.pixelSize: Theme.typeBody
+                                wrapMode: Text.Wrap
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                visible: root.player.audioDiagnosticError.length > 0
+                                text: root.player.audioDiagnosticError
+                                color: Theme.danger
+                                font.pixelSize: Theme.typeCaption
+                                wrapMode: Text.Wrap
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: fileColumn.implicitHeight + Theme.space5 * 2
+                radius: Theme.radiusHero
+                color: Theme.surfaceGlass
+                border.width: 1
+                border.color: Theme.divider
+                ColumnLayout {
+                    id: fileColumn
+                    anchors.fill: parent
+                    anchors.margins: Theme.space5
+                    spacing: Theme.space3
+                    Text { text: qsTr("Tek seferlik dosyalar"); color: root.foregroundColor; font.pixelSize: Theme.typeTitle; font.bold: true }
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("Kütüphaneye klasör eklemeden bir veya birden fazla ses dosyasını kuyruğa aç.")
+                        color: root.mutedColor
+                        font.pixelSize: Theme.typeBody
+                        wrapMode: Text.Wrap
+                    }
+                    RoButton {
+                        text: qsTr("Müzik dosyası aç…")
+                        iconName: "document-open"
+                        prominent: true
+                        foregroundColor: root.foregroundColor
+                        accentColor: root.accentColor
+                        onClicked: root.openFilesRequested()
+                    }
+                }
+            }
+            Item { Layout.preferredHeight: Theme.space6 }
+        }
+        Controls.ScrollBar.vertical: Controls.ScrollBar { }
+    }
+}
