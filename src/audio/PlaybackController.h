@@ -250,6 +250,10 @@ private:
     void stabilizeQueuedTransition();
     void resetEmptyQueue();
     void setState(State state);
+    // Output router runs only while audio is meant to be heard (playing or crossfading),
+    // so an idle player releases the PipeWire stream and Plasma shows no playing badge.
+    bool outputShouldRun() const;
+    void syncOutputPipelineState();
     void setError(QString message);
     void setAmplitude(double value);
     void clearAudioDiagnostics();

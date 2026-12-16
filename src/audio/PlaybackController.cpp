@@ -144,7 +144,7 @@ PlaybackController::PlaybackController(QueueModel *queue, QObject *parent, const
     g_signal_connect(m_playbin, "about-to-finish", G_CALLBACK(PlaybackController::aboutToFinish), this);
     m_bus = gst_element_get_bus(m_playbin);
     if(m_outputPipeline != nullptr) {
-        gst_element_set_state(m_outputPipeline, GST_STATE_PLAYING);
+        gst_element_set_state(m_outputPipeline, (outputShouldRun() ? GST_STATE_PLAYING : GST_STATE_PAUSED));
     }
 
     m_busTimer.setInterval(BusIntervalMs);
@@ -1236,6 +1236,7 @@ bool PlaybackController::startCrossfade(int targetIndex, bool automatic)
     m_crossfadeEffectiveDurationMs = effectiveDuration;
     m_crossfadePromoted = false;
     m_crossfadeActive = true;
+    syncOutputPipelineState();
     if(gst_element_set_state(incoming, GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE) {
         cancelCrossfade();
         m_audioDiagnosticError = QStringLiteral(
@@ -1293,6 +1294,7 @@ void PlaybackController::finishCrossfade()
     m_crossfadeActive = false;
     m_crossfadePromoted = false;
     m_crossfadeTargetIndex = -1;
+    syncOutputPipelineState();
     m_crossfadeEffectiveDurationMs = 0;
     m_seekFence = false;
     m_automaticCrossfadeSuppressed = false;
@@ -1324,6 +1326,7 @@ void PlaybackController::cancelCrossfade()
     m_crossfadeActive = false;
     m_crossfadePromoted = false;
     m_crossfadeTargetIndex = -1;
+    syncOutputPipelineState();
     m_crossfadeEffectiveDurationMs = 0;
     m_seekFence = false;
     emit crossfadeActiveChanged();
@@ -1716,7 +1719,7 @@ bool PlaybackController::applyAudioOutputDevice(const QString &deviceId, bool fo
             return false;
         }
         cancelCrossfade();
-        if(gst_element_set_state(newPipeline, GST_STATE_PLAYING)
+        if(gst_element_set_state(newPipeline, (outputShouldRun() ? GST_STATE_PLAYING : GST_STATE_PAUSED))
            == GST_STATE_CHANGE_FAILURE) {
             gst_element_set_state(newPipeline, GST_STATE_NULL);
             gst_object_unref(newBus);
@@ -2384,7 +2387,25 @@ void PlaybackController::setState(State state)
     if(state != State::Playing) {
         setAmplitude(0.0);
     }
+    syncOutputPipelineState();
     emit stateChanged();
+}
+
+bool PlaybackController::outputShouldRun() const
+{
+    return m_state == State::Playing || m_crossfadeActive;
+}
+
+void PlaybackController::syncOutputPipelineState()
+{
+    if(m_outputPipeline == nullptr) {
+        return;
+    }
+    // Loading keeps the current state so track changes do not bounce the stream.
+    if(m_state == State::Loading && !m_crossfadeActive) {
+        return;
+    }
+    gst_element_set_state(m_outputPipeline, (outputShouldRun() ? GST_STATE_PLAYING : GST_STATE_PAUSED));
 }
 
 void PlaybackController::setError(QString message)

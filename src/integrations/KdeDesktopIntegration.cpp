@@ -5,6 +5,7 @@
 #include "library/QueueModel.h"
 
 #include <KNotification>
+#include <QGuiApplication>
 #include <KStatusNotifierItem>
 
 #include <QAction>
@@ -175,6 +176,11 @@ void KdeDesktopIntegration::sendTrackNotification()
     m_lastNotifiedTrackId = trackId;
     if(m_trackNotification) {
         m_trackNotification->close();
+    }
+    // Ro-Theme rehber 08: what the user is looking at is not notified. While the
+    // window is active the track change is already on screen.
+    if(QGuiApplication::applicationState() == Qt::ApplicationActive) {
+        return;
     }
 
     auto *notification = new KNotification(

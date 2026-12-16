@@ -148,6 +148,17 @@ void PlaybackControllerTest::outputSinkRendersAudio()
     const quint64 firstCount = player.renderedOutputBufferCount();
     QVERIFY2(firstCount > 0, "output sink has not rendered any audio buffer");
     QTRY_VERIFY_WITH_TIMEOUT(player.renderedOutputBufferCount() > firstCount, 2000);
+
+    // Paused: the output router stops too, so the stream is released while idle.
+    player.pause();
+    QTRY_COMPARE_WITH_TIMEOUT(player.state(), PlaybackController::State::Paused, 1500);
+    QTest::qWait(300);
+    const quint64 pausedCount = player.renderedOutputBufferCount();
+    QTest::qWait(600);
+    QCOMPARE(player.renderedOutputBufferCount(), pausedCount);
+    player.play();
+    QTRY_COMPARE_WITH_TIMEOUT(player.state(), PlaybackController::State::Playing, 1500);
+    QTRY_VERIFY_WITH_TIMEOUT(player.renderedOutputBufferCount() > pausedCount, 2000);
     QVERIFY2(player.errorMessage().isEmpty(), qPrintable(player.errorMessage()));
 }
 
