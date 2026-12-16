@@ -2,7 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic as Controls
+import QtQuick.Controls as Controls
 import org.roasd.RoMusic
 
 Controls.Dialog {
@@ -26,14 +26,8 @@ Controls.Dialog {
         width: Math.min(root.messageWidth, root.availableWidth)
         text: root.message
         color: root.foregroundColor
-        font.pixelSize: Theme.typeBody
+        font.pointSize: Theme.typeBody
         wrapMode: Text.Wrap
     }
 
-    background: Rectangle {
-        radius: Theme.radiusLarge
-        color: "#20232c"
-        border.width: 1
-        border.color: Theme.divider
-    }
 }

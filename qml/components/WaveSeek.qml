@@ -46,7 +46,7 @@ Item {
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
         height: 3
-        radius: 1.5
+        radius: height / 2
         color: root.inactiveColor
         Rectangle {
             width: root.displayProgress * parent.width
@@ -105,7 +105,7 @@ Item {
             radius: width / 2
             color: root.activeColor
             border.width: 2
-            border.color: "white"
+            border.color: RoMusic.Theme.appBackground
         }
         Rectangle {
             visible: !root.compact && root.hoverAmount > 0
@@ -114,7 +114,7 @@ Item {
             anchors.bottomMargin: 7
             implicitWidth: timeLabel.implicitWidth + 16
             implicitHeight: 28
-            radius: 14
+            radius: height / 2
             color: RoMusic.Theme.panelRaised
             border.width: 1
             border.color: root.activeColor
@@ -125,7 +125,7 @@ Item {
                 anchors.centerIn: parent
                 text: root.formattedTime(root.displayProgress * root.durationMs)
                 color: RoMusic.Theme.text
-                font.pixelSize: RoMusic.Theme.typeCaption
+                font.pointSize: RoMusic.Theme.typeCaption
                 font.bold: true
             }
         }

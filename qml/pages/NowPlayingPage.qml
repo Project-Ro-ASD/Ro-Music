@@ -2,7 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic as Controls
+import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.roasd.RoMusic
 import "../components"
@@ -43,7 +43,7 @@ Item {
             Text {
                 text: qsTr("ŞİMDİ ÇALIYOR")
                 color: root.mutedColor
-                font.pixelSize: Theme.typeCaption
+                font.pointSize: Theme.typeCaption
                 font.letterSpacing: 2
                 font.bold: true
             }
@@ -119,7 +119,7 @@ Item {
                     Layout.fillWidth: true
                     text: root.player.title || qsTr("Bir parça seç")
                     color: root.foregroundColor
-                    font.pixelSize: root.width >= 900 ? Theme.typeHero : Theme.typeTitle
+                    font.pointSize: root.width >= 900 ? Theme.typeHero : Theme.typeTitle
                     font.weight: Font.Bold
                     wrapMode: Text.Wrap
                     maximumLineCount: 2
@@ -130,7 +130,7 @@ Item {
                     Layout.fillWidth: true
                     text: [root.player.artist, root.player.album].filter(value => value && value.length > 0).join("  ·  ")
                     color: root.mutedColor
-                    font.pixelSize: Theme.typeSubtitle
+                    font.pointSize: Theme.typeSubtitle
                     elide: Text.ElideRight
                     horizontalAlignment: root.width >= 900 ? Text.AlignLeft : Text.AlignHCenter
                 }
@@ -146,16 +146,16 @@ Item {
                     playing: root.player.playbackStatus === "Playing"
                     activeColor: root.accentColor
                     secondaryColor: root.secondaryAccentColor
-                    inactiveColor: Qt.rgba(1, 1, 1, 0.18)
+                    inactiveColor: Qt.alpha(Theme.text, 0.18)
                     animationMode: root.animationMode
                     durationMs: root.player.durationMs
                     onSeekRequested: fraction => root.player.seekFraction(fraction)
                 }
                 RowLayout {
                     Layout.fillWidth: true
-                    Text { text: root.formatTime(seekBar.displayProgress * root.player.durationMs); color: root.mutedColor; font.pixelSize: Theme.typeCaption }
+                    Text { text: root.formatTime(seekBar.displayProgress * root.player.durationMs); color: root.mutedColor; font.pointSize: Theme.typeCaption }
                     Item { Layout.fillWidth: true }
-                    Text { text: root.formatTime(root.player.durationMs); color: root.mutedColor; font.pixelSize: Theme.typeCaption }
+                    Text { text: root.formatTime(root.player.durationMs); color: root.mutedColor; font.pointSize: Theme.typeCaption }
                 }
 
                 Item {

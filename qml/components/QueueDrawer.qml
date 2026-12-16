@@ -2,7 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic as Controls
+import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.roasd.RoMusic
@@ -27,9 +27,10 @@ Rectangle {
 
     width: 356
     radius: Theme.radiusLarge
-    color: Qt.rgba(0.045, 0.048, 0.065, 0.98)
-    border.width: 1
-    border.color: Theme.divider
+    // Popup-like surface: View set background, no border or hand-drawn shadow (Ro-Theme 04).
+    Kirigami.Theme.colorSet: Kirigami.Theme.View
+    Kirigami.Theme.inherit: false
+    color: Kirigami.Theme.backgroundColor
 
     Rectangle {
         anchors.left: parent.left
@@ -37,7 +38,7 @@ Rectangle {
         anchors.bottom: parent.bottom
         width: 10
         z: 5
-        color: queueResize.active ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.24) : "transparent"
+        color: queueResize.active ? Qt.alpha(root.accentColor, 0.24) : "transparent"
         HoverHandler { cursorShape: Qt.SizeHorCursor }
         DragHandler {
             id: queueResize
@@ -69,7 +70,7 @@ Rectangle {
                 Layout.fillWidth: true
                 text: qsTr("Kuyruk")
                 color: root.foregroundColor
-                font.pixelSize: Theme.typeTitle
+                font.pointSize: Theme.typeTitle
                 font.bold: true
             }
             RoIconButton {
@@ -108,7 +109,7 @@ Rectangle {
             Layout.fillWidth: true
             text: qsTr("Temizleme işlemi çalan parçayı korur; yalnızca sonraki parçaları kaldırır.")
             color: root.mutedColor
-            font.pixelSize: Theme.typeCaption
+            font.pointSize: Theme.typeCaption
             wrapMode: Text.Wrap
         }
 
@@ -153,8 +154,8 @@ Rectangle {
                 z: dragStartIndex >= 0 ? 2 : 0
                 radius: Theme.radiusMedium
                 color: isCurrent
-                       ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.15)
-                       : (rowHover.hovered ? Qt.rgba(1, 1, 1, 0.085) : Qt.rgba(1, 1, 1, 0.04))
+                       ? Qt.alpha(root.accentColor, 0.15)
+                       : (rowHover.hovered ? Qt.alpha(Theme.text, 0.085) : Qt.alpha(Theme.text, 0.04))
 
                 transform: Translate { y: queueRow.dragDistance }
 
@@ -234,7 +235,7 @@ Rectangle {
                         Layout.fillWidth: true
                         spacing: 1
                         Text { Layout.fillWidth: true; text: queueRow.title; color: root.foregroundColor; font.bold: queueRow.isCurrent; elide: Text.ElideRight }
-                        Text { Layout.fillWidth: true; text: queueRow.artist; color: root.mutedColor; font.pixelSize: Theme.typeCaption; elide: Text.ElideRight }
+                        Text { Layout.fillWidth: true; text: queueRow.artist; color: root.mutedColor; font.pointSize: Theme.typeCaption; elide: Text.ElideRight }
                     }
                     RoIconButton {
                         iconName: "go-up"

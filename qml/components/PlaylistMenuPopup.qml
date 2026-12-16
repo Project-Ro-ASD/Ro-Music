@@ -2,7 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic as Controls
+import QtQuick.Controls as Controls
 import org.kde.kirigami as Kirigami
 import org.roasd.RoMusic
 
@@ -26,108 +26,45 @@ Controls.Popup {
     contentItem: Column {
         spacing: Theme.space1
 
-        Text {
+        Kirigami.Heading {
             width: parent.width
-            height: 32
             leftPadding: Theme.space2
             text: qsTr("Çalma listesine ekle")
-            color: root.mutedColor
-            font.pixelSize: Theme.typeCaption
-            font.bold: true
-            verticalAlignment: Text.AlignVCenter
+            level: 5
+            color: Theme.textMuted
         }
 
         ListView {
             width: parent.width
             height: Math.min(contentHeight, 238)
             model: root.playlists
-            spacing: 2
             clip: true
             reuseItems: true
             Controls.ScrollBar.vertical: Controls.ScrollBar { }
+            // Platform list items: Ro-Style draws hover, press and focus.
             delegate: Controls.ItemDelegate {
                 id: playlistOption
                 required property var modelData
                 width: ListView.view.width
-                height: 42
-                leftPadding: Theme.space2
-                rightPadding: Theme.space2
+                text: modelData.name
+                icon.name: "view-media-playlist"
                 onClicked: {
                     root.playlistSelected(modelData.id, modelData.name)
                     root.close()
                 }
-                contentItem: Row {
-                    spacing: Theme.space2
-                    Kirigami.Icon {
-                        width: 18
-                        height: 18
-                        anchors.verticalCenter: parent.verticalCenter
-                        source: "view-media-playlist"
-                        color: root.accentColor
-                    }
-                    Text {
-                        width: parent.width - 26
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: playlistOption.modelData.name
-                        color: root.foregroundColor
-                        font.pixelSize: Theme.typeBody
-                        elide: Text.ElideRight
-                    }
-                }
-                background: Rectangle {
-                    radius: Theme.radiusSmall
-                    color: playlistOption.down
-                           ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.23)
-                           : (playlistOption.hovered ? Theme.surfaceHover : "transparent")
-                    border.width: playlistOption.activeFocus ? 1 : 0
-                    border.color: root.accentColor
-                }
             }
         }
 
-        Rectangle {
-            width: parent.width
-            height: 1
-            color: Theme.divider
-        }
+        Kirigami.Separator { width: parent.width }
 
         Controls.ItemDelegate {
-            id: createOption
             width: parent.width
-            height: 42
+            text: qsTr("Yeni liste oluştur…")
+            icon.name: "list-add"
             onClicked: {
                 root.createRequested()
                 root.close()
             }
-            contentItem: Row {
-                spacing: Theme.space2
-                Kirigami.Icon {
-                    width: 18
-                    height: 18
-                    anchors.verticalCenter: parent.verticalCenter
-                    source: "list-add"
-                    color: root.accentColor
-                }
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: qsTr("Yeni liste oluştur…")
-                    color: root.foregroundColor
-                    font.pixelSize: Theme.typeBody
-                }
-            }
-            background: Rectangle {
-                radius: Theme.radiusSmall
-                color: createOption.hovered ? Theme.surfaceHover : "transparent"
-                border.width: createOption.activeFocus ? 1 : 0
-                border.color: root.accentColor
-            }
         }
-    }
-
-    background: Rectangle {
-        radius: Theme.radiusLarge
-        color: Theme.panelRaised
-        border.width: 1
-        border.color: Theme.outlineStrong
     }
 }

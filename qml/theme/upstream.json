@@ -1,0 +1,8 @@
+{
+  "repository": "Project-Ro-ASD/Ro-Theme",
+  "commit": "46b0929ea12145a674eba395d51b0cebdd6217e4",
+  "source": "dist/qml/RoTokens.qml",
+  "files": {
+    "qml/theme/RoTokens.qml": "c51a97b70e5be0f100dfaaf65d4bf2b6f03fae7d03da96d1978576a2894fe0d8"
+  }
+}

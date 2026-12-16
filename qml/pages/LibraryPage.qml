@@ -2,7 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic as Controls
+import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.roasd.RoMusic
@@ -68,7 +68,7 @@ Item {
             Text {
                 text: qsTr("Kütüphane")
                 color: root.foregroundColor
-                font.pixelSize: Theme.typeHero
+                font.pointSize: Theme.typeHero
                 font.bold: true
             }
             Item { Layout.fillWidth: true }
@@ -76,29 +76,18 @@ Item {
                 visible: root.libraryController.scanning
                 text: qsTr("Kütüphane taranıyor…")
                 color: root.mutedColor
-                font.pixelSize: Theme.typeBody
+                font.pointSize: Theme.typeBody
             }
             Controls.BusyIndicator { running: root.libraryController.scanning; visible: running; Layout.preferredWidth: 30; Layout.preferredHeight: 30 }
         }
 
-        Controls.TextField {
+        Kirigami.SearchField {
             id: librarySearch
             Layout.fillWidth: true
             visible: root.section === 0 || root.section === 4
             placeholderText: qsTr("Şarkı, sanatçı, albüm veya tür ara…")
             selectByMouse: true
-            leftPadding: 16
-            rightPadding: 16
-            color: root.foregroundColor
-            placeholderTextColor: root.mutedColor
             onTextEdited: searchDelay.restart()
-            background: Rectangle {
-                implicitHeight: 46
-                radius: Theme.radiusMedium
-                color: Qt.rgba(1, 1, 1, 0.055)
-                border.width: librarySearch.activeFocus ? 2 : 1
-                border.color: librarySearch.activeFocus ? root.accentColor : Theme.divider
-            }
             Timer {
                 id: searchDelay
                 interval: 180
@@ -106,62 +95,26 @@ Item {
             }
         }
 
-        Rectangle {
+        // Sections are tabs: Ro-Style draws the tab line and selection (Ro-Theme rehber 03).
+        Controls.TabBar {
+            id: sectionTabs
             Layout.fillWidth: true
-            implicitHeight: 64
-            radius: Theme.radiusLarge
-            color: Qt.rgba(0.035, 0.038, 0.055, 0.58)
-            border.width: 1
-            border.color: Theme.divider
-            RowLayout {
-                anchors.fill: parent
-                anchors.margins: Theme.space2
-                spacing: Theme.space1
-                Repeater {
-                    model: [
-                        { label: qsTr("Şarkılar"), icon: "audio-x-generic" },
-                        { label: qsTr("Albümler"), icon: "media-optical-audio" },
-                        { label: qsTr("Sanatçılar"), icon: "similarartists-amarok" },
-                        { label: qsTr("Türler"), icon: "tag" },
-                        { label: qsTr("Favoriler"), icon: "rating" },
-                        { label: qsTr("Listeler"), icon: "view-media-playlist" }
-                    ]
-                    delegate: Controls.Button {
-                        id: sectionButton
-                        required property int index
-                        required property var modelData
-                        Layout.fillWidth: true
-                        implicitHeight: 46
-                        text: modelData.label
-                        icon.name: modelData.icon
-                        Accessible.name: modelData.label
-                        onClicked: root.sectionRequested(index)
-                        background: Rectangle {
-                            radius: Theme.radiusMedium
-                            color: root.section === sectionButton.index
-                                   ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.18)
-                                   : (sectionButton.hovered ? Theme.surfaceHover : "transparent")
-                            border.width: sectionButton.activeFocus ? 2 : 0
-                            border.color: root.accentColor
-                            Rectangle {
-                                visible: root.section === sectionButton.index
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                anchors.bottom: parent.bottom
-                                anchors.bottomMargin: 4
-                                width: Math.min(54, parent.width * 0.46)
-                                height: 3
-                                radius: 2
-                                color: root.accentColor
-                            }
-                        }
-                        contentItem: RowLayout {
-                            spacing: Theme.space2
-                            Item { Layout.fillWidth: true }
-                            Kirigami.Icon { source: sectionButton.modelData.icon; color: root.section === sectionButton.index ? root.accentColor : root.mutedColor; Layout.preferredWidth: 19; Layout.preferredHeight: 19 }
-                            Text { text: sectionButton.modelData.label; color: root.section === sectionButton.index ? root.foregroundColor : root.mutedColor; font.pixelSize: Theme.typeBody; font.weight: root.section === sectionButton.index ? Font.DemiBold : Font.Normal }
-                            Item { Layout.fillWidth: true }
-                        }
-                    }
+            currentIndex: root.section
+            Repeater {
+                model: [
+                    { label: qsTr("Şarkılar"), icon: "audio-x-generic" },
+                    { label: qsTr("Albümler"), icon: "media-optical-audio" },
+                    { label: qsTr("Sanatçılar"), icon: "similarartists-amarok" },
+                    { label: qsTr("Türler"), icon: "tag" },
+                    { label: qsTr("Favoriler"), icon: "rating" },
+                    { label: qsTr("Listeler"), icon: "view-media-playlist" }
+                ]
+                delegate: Controls.TabButton {
+                    required property int index
+                    required property var modelData
+                    text: modelData.label
+                    icon.name: modelData.icon
+                    onClicked: root.sectionRequested(index)
                 }
             }
         }
@@ -172,7 +125,7 @@ Item {
             Text {
                 text: qsTr("%1 parça").arg(root.libraryModel.count)
                 color: root.mutedColor
-                font.pixelSize: Theme.typeBody
+                font.pointSize: Theme.typeBody
             }
             Item { Layout.fillWidth: true }
             RoComboBox {
@@ -337,8 +290,8 @@ Item {
                         radius: Theme.radiusLarge
                         readonly property bool current: GridView.view.currentIndex === playlistCard.index
                         color: current
-                               ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.17)
-                               : (playlistHover.hovered ? Qt.rgba(1, 1, 1, 0.11) : Qt.rgba(1, 1, 1, 0.06))
+                               ? Qt.alpha(root.accentColor, 0.17)
+                               : (playlistHover.hovered ? Qt.alpha(Theme.text, 0.11) : Qt.alpha(Theme.text, 0.06))
                         border.width: current ? 2 : 1
                         border.color: current ? root.accentColor : Theme.divider
                         ColumnLayout {
@@ -355,11 +308,11 @@ Item {
                                 Layout.fillWidth: true
                                 text: playlistCard.modelData.name
                                 color: root.foregroundColor
-                                font.pixelSize: Theme.typeSubtitle
+                                font.pointSize: Theme.typeSubtitle
                                 font.bold: true
                                 elide: Text.ElideRight
                             }
-                            Text { text: qsTr("%1 parça").arg(playlistCard.modelData.count); color: root.mutedColor; font.pixelSize: Theme.typeCaption }
+                            Text { text: qsTr("%1 parça").arg(playlistCard.modelData.count); color: root.mutedColor; font.pointSize: Theme.typeCaption }
                             RowLayout {
                                 id: playlistActions
                                 Layout.fillWidth: true
@@ -427,7 +380,7 @@ Item {
             visible: root.libraryController.errorMessage.length > 0
             text: root.libraryController.errorMessage
             color: Theme.danger
-            font.pixelSize: Theme.typeCaption
+            font.pointSize: Theme.typeCaption
             wrapMode: Text.Wrap
         }
     }
@@ -449,8 +402,8 @@ Item {
             height: 72
             radius: Theme.radiusMedium
             color: ListView.view.currentIndex === trackRow.index
-                   ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.15)
-                   : (trackHover.hovered ? Qt.rgba(1, 1, 1, 0.095) : Qt.rgba(1, 1, 1, 0.045))
+                   ? Qt.alpha(root.accentColor, 0.15)
+                   : (trackHover.hovered ? Qt.alpha(Theme.text, 0.095) : Qt.alpha(Theme.text, 0.045))
 
             RowLayout {
                 anchors.fill: parent
@@ -467,16 +420,16 @@ Item {
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 2
-                    Text { Layout.fillWidth: true; text: trackRow.title; color: root.foregroundColor; font.pixelSize: Theme.typeBody; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                    Text { Layout.fillWidth: true; text: trackRow.title; color: root.foregroundColor; font.pointSize: Theme.typeBody; font.weight: Font.DemiBold; elide: Text.ElideRight }
                     Text {
                         Layout.fillWidth: true
                         text: [trackRow.artist, trackRow.album, trackRow.genre].filter(value => value.length > 0).join("  ·  ")
                         color: root.mutedColor
-                        font.pixelSize: Theme.typeCaption
+                        font.pointSize: Theme.typeCaption
                         elide: Text.ElideRight
                     }
                 }
-                Text { text: root.formatTime(trackRow.durationMs); color: root.mutedColor; font.pixelSize: Theme.typeCaption }
+                Text { text: root.formatTime(trackRow.durationMs); color: root.mutedColor; font.pointSize: Theme.typeCaption }
                 RoIconButton {
                     iconName: trackRow.favorite ? "rating" : "rating-unrated"
                     diameter: 36

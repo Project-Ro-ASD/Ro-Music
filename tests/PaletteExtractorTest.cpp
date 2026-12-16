@@ -37,11 +37,12 @@ void PaletteExtractorTest::fallbackContainsUsableColors()
     const QVariantMap palette = PaletteExtractor::fallback();
     const QStringList required = {
         QStringLiteral("background"),
-        QStringLiteral("foreground"),
-        QStringLiteral("mutedForeground"),
         QStringLiteral("dominant"),
         QStringLiteral("accent"),
         QStringLiteral("complementaryAccent"),
+        QStringLiteral("lightBackground"),
+        QStringLiteral("lightAccent"),
+        QStringLiteral("lightComplementaryAccent"),
     };
 
     for(const QString &key : required) {
@@ -90,6 +91,16 @@ void PaletteExtractorTest::accentStaysInCoverColorFamily()
     QVERIFY(PaletteExtractor::contrastRatio(accent, background) >= 3.2);
     QVERIFY(PaletteExtractor::contrastRatio(complementary, background) >= 3.2);
     QVERIFY(hueDistance(accent, complementary) >= 90.0);
+
+    // Ro Light variant: pale tint, accents that still read on it and keep the cover hue.
+    const QColor lightBackground = palette.value(QStringLiteral("lightBackground")).value<QColor>();
+    const QColor lightAccent = palette.value(QStringLiteral("lightAccent")).value<QColor>();
+    const QColor lightComplementary = palette.value(QStringLiteral("lightComplementaryAccent")).value<QColor>();
+    QVERIFY(lightBackground.lightnessF() > 0.85);
+    QVERIFY(PaletteExtractor::contrastRatio(lightAccent, lightBackground) >= 3.2);
+    QVERIFY(PaletteExtractor::contrastRatio(lightComplementary, lightBackground) >= 3.2);
+    QVERIFY2(hueDistance(lightAccent, coverColor) <= 35.0,
+             qPrintable(QStringLiteral("lightAccent=%1 cover=%2").arg(lightAccent.name(), coverColor.name())));
 }
 
 void PaletteExtractorTest::colorfulCenterOutweighsWhiteFrame()

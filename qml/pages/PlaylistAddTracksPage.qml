@@ -2,8 +2,9 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic as Controls
+import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
 import org.roasd.RoMusic
 import "../components"
 
@@ -129,20 +130,20 @@ Item {
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 2
-                Text { text: qsTr("Şarkı ekle"); color: root.foregroundColor; font.pixelSize: Theme.typeHero; font.bold: true }
-                Text { text: root.playlistName; color: root.mutedColor; font.pixelSize: Theme.typeBody }
+                Text { text: qsTr("Şarkı ekle"); color: root.foregroundColor; font.pointSize: Theme.typeHero; font.bold: true }
+                Text { text: root.playlistName; color: root.mutedColor; font.pointSize: Theme.typeBody }
             }
             Rectangle {
                 implicitWidth: selectionText.implicitWidth + 24
                 implicitHeight: 36
-                radius: 18
-                color: Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.16)
+                radius: height / 2
+                color: Qt.alpha(root.accentColor, 0.16)
                 Text {
                     id: selectionText
                     anchors.centerIn: parent
                     text: qsTr("%1 seçili").arg(root.selectedCount)
                     color: root.accentColor
-                    font.pixelSize: Theme.typeCaption
+                    font.pointSize: Theme.typeCaption
                     font.bold: true
                 }
             }
@@ -161,28 +162,17 @@ Item {
             Layout.fillWidth: true
             implicitHeight: 72
             radius: Theme.radiusLarge
-            color: Qt.rgba(1, 1, 1, 0.05)
-            border.width: 1
-            border.color: Theme.divider
+            color: Qt.alpha(Theme.text, 0.05)
             RowLayout {
                 anchors.fill: parent
                 anchors.margins: Theme.space3
                 spacing: Theme.space3
-                Controls.TextField {
+                Kirigami.SearchField {
                     id: searchField
                     Layout.fillWidth: true
                     placeholderText: qsTr("Şarkı, sanatçı veya albüm ara…")
-                    color: root.foregroundColor
-                    placeholderTextColor: root.mutedColor
                     selectByMouse: true
                     onTextEdited: filterDelay.restart()
-                    background: Rectangle {
-                        implicitHeight: 44
-                        radius: Theme.radiusMedium
-                        color: Qt.rgba(1, 1, 1, 0.05)
-                        border.width: searchField.activeFocus ? 2 : 1
-                        border.color: searchField.activeFocus ? root.accentColor : Theme.divider
-                    }
                     Timer { id: filterDelay; interval: 120; onTriggered: root.rebuildFilter() }
                 }
                 RoComboBox {
@@ -212,7 +202,7 @@ Item {
             Layout.fillWidth: true
             text: qsTr("%1 parça gösteriliyor").arg(root.filteredTracks.length)
             color: root.mutedColor
-            font.pixelSize: Theme.typeCaption
+            font.pointSize: Theme.typeCaption
         }
 
         ListView {
@@ -231,8 +221,8 @@ Item {
                 height: 70
                 radius: Theme.radiusMedium
                 color: selectedBox.checked
-                       ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.14)
-                       : (trackHover.hovered ? Theme.surfaceHover : Qt.rgba(1, 1, 1, 0.04))
+                       ? Qt.alpha(root.accentColor, 0.14)
+                       : (trackHover.hovered ? Theme.surfaceHover : Qt.alpha(Theme.text, 0.04))
                 border.width: selectedBox.checked ? 1 : 0
                 border.color: root.accentColor
                 RowLayout {
@@ -258,14 +248,14 @@ Item {
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 2
-                        Text { Layout.fillWidth: true; text: trackOption.modelData.title; color: trackOption.modelData.alreadyIncluded ? root.mutedColor : root.foregroundColor; font.pixelSize: Theme.typeBody; font.weight: Font.DemiBold; elide: Text.ElideRight }
-                        Text { Layout.fillWidth: true; text: [trackOption.modelData.artist, trackOption.modelData.album].filter(value => value.length > 0).join("  ·  "); color: root.mutedColor; font.pixelSize: Theme.typeCaption; elide: Text.ElideRight }
+                        Text { Layout.fillWidth: true; text: trackOption.modelData.title; color: trackOption.modelData.alreadyIncluded ? root.mutedColor : root.foregroundColor; font.pointSize: Theme.typeBody; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                        Text { Layout.fillWidth: true; text: [trackOption.modelData.artist, trackOption.modelData.album].filter(value => value.length > 0).join("  ·  "); color: root.mutedColor; font.pointSize: Theme.typeCaption; elide: Text.ElideRight }
                     }
                     Text {
                         visible: trackOption.modelData.alreadyIncluded
                         text: qsTr("Zaten listede")
                         color: root.mutedColor
-                        font.pixelSize: Theme.typeCaption
+                        font.pointSize: Theme.typeCaption
                     }
                 }
                 HoverHandler { id: trackHover }
@@ -283,7 +273,7 @@ Item {
                 visible: selectionList.count === 0
                 text: qsTr("Bu filtrelerle eşleşen parça bulunamadı.")
                 color: root.mutedColor
-                font.pixelSize: Theme.typeBody
+                font.pointSize: Theme.typeBody
             }
         }
     }

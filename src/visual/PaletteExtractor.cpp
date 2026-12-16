@@ -95,7 +95,6 @@ QVariantMap makePalette(const QColor &dominant, const Oklch &source)
     QColor background = fromOklch(backgroundColor);
     QColor accent = fromOklch(accentColor);
     QColor complementaryAccent = fromOklch(complementaryColor);
-    const QColor foreground = QColor("#f8f8fb");
 
     for(int attempt = 0; attempt < 5 && PaletteExtractor::contrastRatio(accent, background) < 3.2; ++attempt) {
         accentColor.l = std::min(0.88, accentColor.l + 0.04);
@@ -108,13 +107,33 @@ QVariantMap makePalette(const QColor &dominant, const Oklch &source)
         complementaryAccent = fromOklch(complementaryColor);
     }
 
+    // Light-scheme variant (Ro Light): a pale cover tint and accents dark enough to read
+    // on it. Text colours are not part of the palette; they come from the colour scheme.
+    const Oklch lightBackgroundColor{0.955, std::clamp(source.c * 0.30, 0.012, 0.045), source.h};
+    Oklch lightAccentColor{0.52, neutralSource ? 0.025 : std::clamp(source.c + 0.045, 0.10, 0.20), source.h};
+    Oklch lightComplementaryColor{0.52, neutralSource ? 0.035 : std::clamp(source.c + 0.025, 0.08, 0.17),
+                                  std::fmod(source.h + 160.0, 360.0)};
+    const QColor lightBackground = fromOklch(lightBackgroundColor);
+    QColor lightAccent = fromOklch(lightAccentColor);
+    QColor lightComplementaryAccent = fromOklch(lightComplementaryColor);
+    for(int attempt = 0; attempt < 6 && PaletteExtractor::contrastRatio(lightAccent, lightBackground) < 3.2; ++attempt) {
+        lightAccentColor.l = std::max(0.30, lightAccentColor.l - 0.04);
+        lightAccent = fromOklch(lightAccentColor);
+    }
+    for(int attempt = 0; attempt < 6
+        && PaletteExtractor::contrastRatio(lightComplementaryAccent, lightBackground) < 3.2; ++attempt) {
+        lightComplementaryColor.l = std::max(0.30, lightComplementaryColor.l - 0.04);
+        lightComplementaryAccent = fromOklch(lightComplementaryColor);
+    }
+
     return {
         {QStringLiteral("background"), background},
-        {QStringLiteral("foreground"), foreground},
-        {QStringLiteral("mutedForeground"), QColor("#b9bac5")},
         {QStringLiteral("dominant"), dominant},
         {QStringLiteral("accent"), accent},
         {QStringLiteral("complementaryAccent"), complementaryAccent},
+        {QStringLiteral("lightBackground"), lightBackground},
+        {QStringLiteral("lightAccent"), lightAccent},
+        {QStringLiteral("lightComplementaryAccent"), lightComplementaryAccent},
     };
 }
 

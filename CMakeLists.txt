@@ -73,7 +73,8 @@ qt_add_executable(ro-music
     ${RO_MUSIC_CORE_SOURCES}
 )
 
-set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/Theme.qml qml/theme/RoTokens.qml
+    PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(ro-music
     URI org.roasd.RoMusic
@@ -81,6 +82,8 @@ qt_add_qml_module(ro-music
     QML_FILES
         qml/Main.qml
         qml/Theme.qml
+        qml/theme/RoTokens.qml
+        qml/theme/ThemeRoles.qml
         qml/components/CoverArt.qml
         qml/components/CollectionArtwork.qml
         qml/components/CollectionCard.qml

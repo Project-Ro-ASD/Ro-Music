@@ -8,15 +8,13 @@ import org.roasd.RoMusic
 Rectangle {
     id: root
     property url source
-    property color accentColor: "#78d7ff"
+    property color accentColor: Theme.highlight
     property int imageBudget: 512
     readonly property int requestedImageSize: Math.min(imageBudget, Math.max(64, width * 1.5))
 
     radius: Theme.radiusLarge
     clip: true
-    color: Qt.rgba(1, 1, 1, 0.055)
-    border.width: 1
-    border.color: Qt.rgba(1, 1, 1, 0.09)
+    color: Theme.panel
 
     Image {
         id: coverImage
@@ -32,7 +30,7 @@ Rectangle {
     Rectangle {
         anchors.fill: parent
         visible: !coverImage.visible
-        color: Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.10)
+        color: Qt.alpha(root.accentColor, 0.10)
         Kirigami.Icon {
             anchors.centerIn: parent
             width: Math.min(parent.width, parent.height) * 0.34

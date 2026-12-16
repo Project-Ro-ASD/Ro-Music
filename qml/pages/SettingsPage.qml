@@ -2,7 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic as Controls
+import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.roasd.RoMusic
@@ -43,7 +43,7 @@ Item {
             Text {
                 text: qsTr("Ayarlar")
                 color: root.foregroundColor
-                font.pixelSize: Theme.typeHero
+                font.pointSize: Theme.typeHero
                 font.bold: true
             }
 
@@ -52,25 +52,23 @@ Item {
                 implicitHeight: appearanceColumn.implicitHeight + Theme.space5 * 2
                 radius: Theme.radiusHero
                 color: Theme.surfaceGlass
-                border.width: 1
-                border.color: Theme.divider
                 ColumnLayout {
                     id: appearanceColumn
                     anchors.fill: parent
                     anchors.margins: Theme.space5
                     spacing: Theme.space3
-                    Text { text: qsTr("Görünüm ve hareket"); color: root.foregroundColor; font.pixelSize: Theme.typeTitle; font.bold: true }
+                    Text { text: qsTr("Görünüm ve hareket"); color: root.foregroundColor; font.pointSize: Theme.typeTitle; font.bold: true }
                     Text {
                         Layout.fillWidth: true
                         text: qsTr("Eski veya düşük güçlü bilgisayarlarda Hafif görünümü ve Hareket kapalı seçeneğini kullanabilirsin.")
                         color: root.mutedColor
-                        font.pixelSize: Theme.typeBody
+                        font.pointSize: Theme.typeBody
                         wrapMode: Text.Wrap
                     }
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: Theme.space3
-                        Text { Layout.preferredWidth: 170; text: qsTr("Görsel kalite"); color: root.foregroundColor; font.pixelSize: Theme.typeBody }
+                        Text { Layout.preferredWidth: 170; text: qsTr("Görsel kalite"); color: root.foregroundColor; font.pointSize: Theme.typeBody }
                         RoComboBox {
                             Layout.fillWidth: true
                             model: [qsTr("Sahne"), qsTr("Dengeli"), qsTr("Hafif")]
@@ -84,7 +82,7 @@ Item {
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: Theme.space3
-                        Text { Layout.preferredWidth: 170; text: qsTr("Animasyon düzeyi"); color: root.foregroundColor; font.pixelSize: Theme.typeBody }
+                        Text { Layout.preferredWidth: 170; text: qsTr("Animasyon düzeyi"); color: root.foregroundColor; font.pointSize: Theme.typeBody }
                         RoComboBox {
                             Layout.fillWidth: true
                             model: [qsTr("Tam hareket"), qsTr("Azaltılmış"), qsTr("Hareket kapalı")]
@@ -103,8 +101,6 @@ Item {
                 implicitHeight: libraryColumn.implicitHeight + Theme.space5 * 2
                 radius: Theme.radiusHero
                 color: Theme.surfaceGlass
-                border.width: 1
-                border.color: Theme.divider
                 ColumnLayout {
                     id: libraryColumn
                     anchors.fill: parent
@@ -115,8 +111,8 @@ Item {
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 2
-                            Text { text: qsTr("Müzik kütüphanesi"); color: root.foregroundColor; font.pixelSize: Theme.typeTitle; font.bold: true }
-                            Text { text: qsTr("Taranacak klasörleri ve hariç tutulan alt klasörleri burada yönet."); color: root.mutedColor; font.pixelSize: Theme.typeBody }
+                            Text { text: qsTr("Müzik kütüphanesi"); color: root.foregroundColor; font.pointSize: Theme.typeTitle; font.bold: true }
+                            Text { Layout.fillWidth: true; wrapMode: Text.WordWrap; text: qsTr("Taranacak klasörleri ve hariç tutulan alt klasörleri burada yönet."); color: root.mutedColor; font.pointSize: Theme.typeBody }
                         }
                         Controls.BusyIndicator { running: root.libraryController.scanning; visible: running; Layout.preferredWidth: 30; Layout.preferredHeight: 30 }
                         RoButton {
@@ -144,9 +140,7 @@ Item {
                             Layout.fillWidth: true
                             implicitHeight: 66
                             radius: Theme.radiusMedium
-                            color: Qt.rgba(1, 1, 1, 0.045)
-                            border.width: 1
-                            border.color: Theme.divider
+                            color: Qt.alpha(Theme.text, 0.045)
                             RowLayout {
                                 anchors.fill: parent
                                 anchors.margins: Theme.space3
@@ -157,7 +151,7 @@ Item {
                                     onToggled: root.libraryController.setRootEnabled(folderRow.modelData.id, checked)
                                 }
                                 Kirigami.Icon { source: "folder-music-symbolic"; color: root.mutedColor; Layout.preferredWidth: 24; Layout.preferredHeight: 24 }
-                                Text { Layout.fillWidth: true; text: folderRow.modelData.path; color: root.foregroundColor; font.pixelSize: Theme.typeBody; elide: Text.ElideMiddle }
+                                Text { Layout.fillWidth: true; text: folderRow.modelData.path; color: root.foregroundColor; font.pointSize: Theme.typeBody; elide: Text.ElideMiddle }
                                 RoButton {
                                     text: qsTr("Alt klasörü hariç tut…")
                                     iconName: "folder-locked"
@@ -175,7 +169,7 @@ Item {
                         visible: root.libraryController.roots.length === 0
                         text: qsTr("Henüz müzik klasörü eklenmedi.")
                         color: root.mutedColor
-                        font.pixelSize: Theme.typeBody
+                        font.pointSize: Theme.typeBody
                     }
                 }
             }
@@ -185,8 +179,6 @@ Item {
                 implicitHeight: audioColumn.implicitHeight + Theme.space5 * 2
                 radius: Theme.radiusHero
                 color: Theme.surfaceGlass
-                border.width: 1
-                border.color: Theme.divider
                 ColumnLayout {
                     id: audioColumn
                     anchors.fill: parent
@@ -200,14 +192,14 @@ Item {
                             Text {
                                 text: qsTr("Ses çıkışı, ses düzeyi ve tanı")
                                 color: root.foregroundColor
-                                font.pixelSize: Theme.typeTitle
+                                font.pointSize: Theme.typeTitle
                                 font.bold: true
                             }
                             Text {
                                 Layout.fillWidth: true
                                 text: qsTr("PipeWire çıkışını seç, ReplayGain/R128 ses düzeyi dengelemesini yönet ve gerçek ses zincirini gör.")
                                 color: root.mutedColor
-                                font.pixelSize: Theme.typeBody
+                                font.pointSize: Theme.typeBody
                                 wrapMode: Text.Wrap
                             }
                         }
@@ -227,7 +219,7 @@ Item {
                             Layout.preferredWidth: 170
                             text: qsTr("Çıkış aygıtı")
                             color: root.foregroundColor
-                            font.pixelSize: Theme.typeBody
+                            font.pointSize: Theme.typeBody
                         }
                         RoComboBox {
                             Layout.fillWidth: true
@@ -246,7 +238,7 @@ Item {
                         visible: root.audioOutputs.statusMessage.length > 0
                         text: root.audioOutputs.statusMessage
                         color: root.audioOutputs.selectedDeviceAvailable ? root.accentColor : Theme.danger
-                        font.pixelSize: Theme.typeCaption
+                        font.pointSize: Theme.typeCaption
                         wrapMode: Text.Wrap
                     }
                     RowLayout {
@@ -256,7 +248,7 @@ Item {
                             Layout.preferredWidth: 170
                             text: qsTr("Ses düzeyi dengeleme")
                             color: root.foregroundColor
-                            font.pixelSize: Theme.typeBody
+                            font.pointSize: Theme.typeBody
                         }
                         RoComboBox {
                             Layout.fillWidth: true
@@ -273,16 +265,14 @@ Item {
                         Layout.fillWidth: true
                         text: qsTr("Parça modu her şarkıyı benzer algılanan düzeye getirir. Albüm modu, albüm içindeki bilinçli ses farklarını korur. Etiketsiz dosyalar değiştirilmez.")
                         color: root.mutedColor
-                        font.pixelSize: Theme.typeCaption
+                        font.pointSize: Theme.typeCaption
                         wrapMode: Text.Wrap
                     }
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: crossfadeColumn.implicitHeight + Theme.space4 * 2
                         radius: Theme.radiusMedium
-                        color: Qt.rgba(1, 1, 1, 0.045)
-                        border.width: 1
-                        border.color: Theme.divider
+                        color: Qt.alpha(Theme.text, 0.045)
 
                         ColumnLayout {
                             id: crossfadeColumn
@@ -293,14 +283,14 @@ Item {
                             Text {
                                 text: qsTr("Çapraz geçiş")
                                 color: root.foregroundColor
-                                font.pixelSize: Theme.typeSubtitle
+                                font.pointSize: Theme.typeSubtitle
                                 font.bold: true
                             }
                             Text {
                                 Layout.fillWidth: true
                                 text: qsTr("Bir parça azalırken sonraki parçayı aynı anda yükseltir. Otomatik mod doğal parça sonunda, manuel mod parça seçimi ve Sonraki/Önceki eyleminde çalışır.")
                                 color: root.mutedColor
-                                font.pixelSize: Theme.typeCaption
+                                font.pointSize: Theme.typeCaption
                                 wrapMode: Text.Wrap
                             }
                             RowLayout {
@@ -310,7 +300,7 @@ Item {
                                     Layout.preferredWidth: 170
                                     text: qsTr("Çalışma biçimi")
                                     color: root.foregroundColor
-                                    font.pixelSize: Theme.typeBody
+                                    font.pointSize: Theme.typeBody
                                 }
                                 RoComboBox {
                                     Layout.fillWidth: true
@@ -331,7 +321,7 @@ Item {
                                     Layout.preferredWidth: 170
                                     text: qsTr("Geçiş süresi")
                                     color: root.foregroundColor
-                                    font.pixelSize: Theme.typeBody
+                                    font.pointSize: Theme.typeBody
                                 }
                                 Controls.Slider {
                                     Layout.fillWidth: true
@@ -352,7 +342,7 @@ Item {
                                         root.player.crossfadeDurationSeconds)
                                     color: root.player.crossfadeActive
                                            ? root.accentColor : root.foregroundColor
-                                    font.pixelSize: Theme.typeBody
+                                    font.pointSize: Theme.typeBody
                                 }
                             }
                         }
@@ -361,9 +351,7 @@ Item {
                         Layout.fillWidth: true
                         implicitHeight: equalizerColumn.implicitHeight + Theme.space4 * 2
                         radius: Theme.radiusMedium
-                        color: Qt.rgba(1, 1, 1, 0.045)
-                        border.width: 1
-                        border.color: Theme.divider
+                        color: Qt.alpha(Theme.text, 0.045)
 
                         ColumnLayout {
                             id: equalizerColumn
@@ -379,14 +367,14 @@ Item {
                                     Text {
                                         text: qsTr("10 bant equalizer")
                                         color: root.foregroundColor
-                                        font.pixelSize: Theme.typeSubtitle
+                                        font.pointSize: Theme.typeSubtitle
                                         font.bold: true
                                     }
                                     Text {
                                         Layout.fillWidth: true
                                         text: qsTr("Frekans bölgelerini ayarla; pozitif kazançta taşmayı azaltmak için ön kazanç otomatik düşürülür.")
                                         color: root.mutedColor
-                                        font.pixelSize: Theme.typeCaption
+                                        font.pointSize: Theme.typeCaption
                                         wrapMode: Text.Wrap
                                     }
                                 }
@@ -405,7 +393,7 @@ Item {
                                     Layout.preferredWidth: 170
                                     text: qsTr("Equalizer profili")
                                     color: root.foregroundColor
-                                    font.pixelSize: Theme.typeBody
+                                    font.pointSize: Theme.typeBody
                                 }
                                 RoComboBox {
                                     Layout.fillWidth: true
@@ -443,7 +431,7 @@ Item {
                                             text: root.player.equalizerBandGains[bandColumn.index].toFixed(1)
                                                   + qsTr(" dB")
                                             color: root.foregroundColor
-                                            font.pixelSize: Theme.typeCaption
+                                            font.pointSize: Theme.typeCaption
                                         }
                                         Controls.Slider {
                                             id: bandSlider
@@ -465,7 +453,7 @@ Item {
                                             Layout.alignment: Qt.AlignHCenter
                                             text: bandColumn.modelData + qsTr(" Hz")
                                             color: root.mutedColor
-                                            font.pixelSize: Theme.typeCaption
+                                            font.pointSize: Theme.typeCaption
                                         }
                                     }
                                 }
@@ -476,9 +464,7 @@ Item {
                         Layout.fillWidth: true
                         implicitHeight: diagnosticColumn.implicitHeight + Theme.space4 * 2
                         radius: Theme.radiusMedium
-                        color: Qt.rgba(1, 1, 1, 0.045)
-                        border.width: 1
-                        border.color: Theme.divider
+                        color: Qt.alpha(Theme.text, 0.045)
                         ColumnLayout {
                             id: diagnosticColumn
                             anchors.fill: parent
@@ -487,52 +473,52 @@ Item {
                             Text {
                                 text: qsTr("Kaynak ve çözücü")
                                 color: root.mutedColor
-                                font.pixelSize: Theme.typeCaption
+                                font.pointSize: Theme.typeCaption
                             }
                             Text {
                                 Layout.fillWidth: true
                                 text: root.player.sourceAudioDescription
                                 color: root.foregroundColor
-                                font.pixelSize: Theme.typeBody
+                                font.pointSize: Theme.typeBody
                                 wrapMode: Text.Wrap
                             }
                             Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.divider }
                             Text {
                                 text: qsTr("ReplayGain / R128")
                                 color: root.mutedColor
-                                font.pixelSize: Theme.typeCaption
+                                font.pointSize: Theme.typeCaption
                             }
                             Text {
                                 Layout.fillWidth: true
                                 text: root.player.replayGainDescription
                                 color: root.foregroundColor
-                                font.pixelSize: Theme.typeBody
+                                font.pointSize: Theme.typeBody
                                 wrapMode: Text.Wrap
                             }
                             Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.divider }
                             Text {
                                 text: qsTr("Equalizer")
                                 color: root.mutedColor
-                                font.pixelSize: Theme.typeCaption
+                                font.pointSize: Theme.typeCaption
                             }
                             Text {
                                 Layout.fillWidth: true
                                 text: root.player.equalizerDescription
                                 color: root.foregroundColor
-                                font.pixelSize: Theme.typeBody
+                                font.pointSize: Theme.typeBody
                                 wrapMode: Text.Wrap
                             }
                             Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.divider }
                             Text {
                                 text: qsTr("İşlenen PipeWire çıkışı")
                                 color: root.mutedColor
-                                font.pixelSize: Theme.typeCaption
+                                font.pointSize: Theme.typeCaption
                             }
                             Text {
                                 Layout.fillWidth: true
                                 text: root.player.outputAudioDescription
                                 color: root.foregroundColor
-                                font.pixelSize: Theme.typeBody
+                                font.pointSize: Theme.typeBody
                                 wrapMode: Text.Wrap
                             }
                             Text {
@@ -540,7 +526,7 @@ Item {
                                 visible: root.player.audioDiagnosticError.length > 0
                                 text: root.player.audioDiagnosticError
                                 color: Theme.danger
-                                font.pixelSize: Theme.typeCaption
+                                font.pointSize: Theme.typeCaption
                                 wrapMode: Text.Wrap
                             }
                         }
@@ -553,19 +539,17 @@ Item {
                 implicitHeight: fileColumn.implicitHeight + Theme.space5 * 2
                 radius: Theme.radiusHero
                 color: Theme.surfaceGlass
-                border.width: 1
-                border.color: Theme.divider
                 ColumnLayout {
                     id: fileColumn
                     anchors.fill: parent
                     anchors.margins: Theme.space5
                     spacing: Theme.space3
-                    Text { text: qsTr("Tek seferlik dosyalar"); color: root.foregroundColor; font.pixelSize: Theme.typeTitle; font.bold: true }
+                    Text { text: qsTr("Tek seferlik dosyalar"); color: root.foregroundColor; font.pointSize: Theme.typeTitle; font.bold: true }
                     Text {
                         Layout.fillWidth: true
                         text: qsTr("Kütüphaneye klasör eklemeden bir veya birden fazla ses dosyasını kuyruğa aç.")
                         color: root.mutedColor
-                        font.pixelSize: Theme.typeBody
+                        font.pointSize: Theme.typeBody
                         wrapMode: Text.Wrap
                     }
                     RoButton {

@@ -11,15 +11,17 @@ Item {
     required property color accentColor
     property real cornerRadius: Theme.radiusMedium
 
+    // Kapağı olmayan koleksiyonlar için üretilen süs kapak görselinin içerik renkleri:
+    // arayüz rengi değil, görselin kendisi (Ro-Theme rehber 01, "gerçek renk" istisnası).
     readonly property var palettes: [
-        ["#24183f", "#bd85ff", "#70d9ff"],
-        ["#3c182d", "#ff7898", "#ffc26b"],
-        ["#132f3d", "#62ddff", "#70f0c1"],
-        ["#352117", "#ffb45f", "#ff718f"],
-        ["#202a4a", "#83a7ff", "#d48cff"],
-        ["#15372f", "#72efbd", "#d5ef72"],
-        ["#411c3f", "#fa79d3", "#9d87ff"],
-        ["#30233d", "#c89cff", "#ff91a8"]
+        ["#24183f", "#bd85ff", "#70d9ff"], // ro-tema: izin süs kapak görselinin içerik rengi
+        ["#3c182d", "#ff7898", "#ffc26b"], // ro-tema: izin süs kapak görselinin içerik rengi
+        ["#132f3d", "#62ddff", "#70f0c1"], // ro-tema: izin süs kapak görselinin içerik rengi
+        ["#352117", "#ffb45f", "#ff718f"], // ro-tema: izin süs kapak görselinin içerik rengi
+        ["#202a4a", "#83a7ff", "#d48cff"], // ro-tema: izin süs kapak görselinin içerik rengi
+        ["#15372f", "#72efbd", "#d5ef72"], // ro-tema: izin süs kapak görselinin içerik rengi
+        ["#411c3f", "#fa79d3", "#9d87ff"], // ro-tema: izin süs kapak görselinin içerik rengi
+        ["#30233d", "#c89cff", "#ff91a8"] // ro-tema: izin süs kapak görselinin içerik rengi
     ]
     readonly property int variant: stableVariant(name)
     readonly property var selectedPalette: palettes[variant]
@@ -46,8 +48,7 @@ Item {
             radius: width / 2
             x: -width * 0.36
             y: -height * 0.42
-            color: Qt.rgba(root.primaryColor.r, root.primaryColor.g,
-                           root.primaryColor.b, 0.17)
+            color: Qt.alpha(root.primaryColor, 0.17)
         }
         Rectangle {
             width: parent.width * 0.66
@@ -57,8 +58,7 @@ Item {
             anchors.rightMargin: -width * 0.31
             anchors.bottom: parent.bottom
             anchors.bottomMargin: -height * 0.32
-            color: Qt.rgba(root.secondaryColor.r, root.secondaryColor.g,
-                           root.secondaryColor.b, 0.14)
+            color: Qt.alpha(root.secondaryColor, 0.14)
         }
 
         Loader {
@@ -78,8 +78,7 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.top: parent.top
                 anchors.topMargin: parent.height * 0.12
-                color: Qt.rgba(root.secondaryColor.r, root.secondaryColor.g,
-                               root.secondaryColor.b, 0.26)
+                color: Qt.alpha(root.secondaryColor, 0.26)
             }
             Rectangle {
                 width: parent.width * 0.50
@@ -120,12 +119,11 @@ Item {
             Rectangle {
                 width: parent.width * 0.10
                 height: 3
-                radius: 2
+                radius: height / 2
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.top: parent.top
                 anchors.topMargin: parent.height * 0.45
-                color: Qt.rgba(root.backgroundColor.r, root.backgroundColor.g,
-                               root.backgroundColor.b, 0.62)
+                color: Qt.alpha(root.backgroundColor, 0.62)
             }
         }
     }
@@ -138,10 +136,9 @@ Item {
                 height: width
                 radius: width / 2
                 anchors.centerIn: parent
-                color: "#0b0c12"
+                color: "#0b0c12" // ro-tema: izin plak görselinin siyah yüzeyi (içerik)
                 border.width: 2
-                border.color: Qt.rgba(root.secondaryColor.r, root.secondaryColor.g,
-                                      root.secondaryColor.b, 0.58)
+                border.color: Qt.alpha(root.secondaryColor, 0.58)
 
                 Repeater {
                     model: 3
@@ -152,8 +149,9 @@ Item {
                         height: width
                         radius: width / 2
                         color: "transparent"
+                        // Vinyl grooves: part of the artwork, tinted by its palette.
                         border.width: 1
-                        border.color: Qt.rgba(1, 1, 1, 0.16)
+                        border.color: Qt.alpha(root.secondaryColor, 0.22)
                     }
                 }
                 Rectangle {
@@ -178,7 +176,7 @@ Item {
                     radius: width / 2
                     anchors.centerIn: parent
                     rotation: -42
-                    color: Qt.rgba(1, 1, 1, 0.14)
+                    color: Qt.alpha(Theme.text, 0.14)
                 }
             }
         }
@@ -192,11 +190,9 @@ Item {
                 height: width
                 radius: width / 2
                 anchors.centerIn: parent
-                color: Qt.rgba(root.primaryColor.r, root.primaryColor.g,
-                               root.primaryColor.b, 0.12)
+                color: Qt.alpha(root.primaryColor, 0.12)
                 border.width: 2
-                border.color: Qt.rgba(root.secondaryColor.r, root.secondaryColor.g,
-                                      root.secondaryColor.b, 0.32)
+                border.color: Qt.alpha(root.secondaryColor, 0.32)
             }
             Row {
                 anchors.centerIn: parent

@@ -2,7 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic as Controls
+import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.roasd.RoMusic
 import "../components"
@@ -66,14 +66,14 @@ Item {
                     Layout.fillWidth: true
                     text: root.playlistName
                     color: root.foregroundColor
-                    font.pixelSize: Theme.typeHero
+                    font.pointSize: Theme.typeHero
                     font.bold: true
                     elide: Text.ElideRight
                 }
                 Text {
                     text: qsTr("%1 parça").arg(root.trackItems.length)
                     color: root.mutedColor
-                    font.pixelSize: Theme.typeBody
+                    font.pointSize: Theme.typeBody
                 }
             }
             RoButton {
@@ -114,13 +114,13 @@ Item {
             Layout.fillWidth: true
             implicitHeight: 38
             radius: Theme.radiusSmall
-            color: Qt.rgba(1, 1, 1, 0.035)
+            color: Qt.alpha(Theme.text, 0.035)
             RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: 76
                 anchors.rightMargin: 20
-                Text { Layout.fillWidth: true; text: qsTr("PARÇA"); color: root.mutedColor; font.pixelSize: Theme.typeCaption; font.bold: true }
-                Text { Layout.preferredWidth: 170; text: qsTr("ALBÜM"); color: root.mutedColor; font.pixelSize: Theme.typeCaption; font.bold: true }
+                Text { Layout.fillWidth: true; text: qsTr("PARÇA"); color: root.mutedColor; font.pointSize: Theme.typeCaption; font.bold: true }
+                Text { Layout.preferredWidth: 170; text: qsTr("ALBÜM"); color: root.mutedColor; font.pointSize: Theme.typeCaption; font.bold: true }
                 Item { Layout.preferredWidth: 150 }
             }
         }
@@ -152,8 +152,8 @@ Item {
                 height: 72
                 radius: Theme.radiusMedium
                 color: playlistList.currentIndex === index
-                       ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.14)
-                       : (trackHover.hovered ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(1, 1, 1, 0.045))
+                       ? Qt.alpha(root.accentColor, 0.14)
+                       : (trackHover.hovered ? Qt.alpha(Theme.text, 0.09) : Qt.alpha(Theme.text, 0.045))
 
                 RowLayout {
                     anchors.fill: parent
@@ -170,17 +170,17 @@ Item {
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 2
-                        Text { Layout.fillWidth: true; text: trackRow.modelData.title; color: root.foregroundColor; font.pixelSize: Theme.typeBody; font.weight: Font.DemiBold; elide: Text.ElideRight }
-                        Text { Layout.fillWidth: true; text: trackRow.modelData.artist; color: root.mutedColor; font.pixelSize: Theme.typeCaption; elide: Text.ElideRight }
+                        Text { Layout.fillWidth: true; text: trackRow.modelData.title; color: root.foregroundColor; font.pointSize: Theme.typeBody; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                        Text { Layout.fillWidth: true; text: trackRow.modelData.artist; color: root.mutedColor; font.pointSize: Theme.typeCaption; elide: Text.ElideRight }
                     }
                     Text {
                         Layout.preferredWidth: 170
                         text: trackRow.modelData.album
                         color: root.mutedColor
-                        font.pixelSize: Theme.typeCaption
+                        font.pointSize: Theme.typeCaption
                         elide: Text.ElideRight
                     }
-                    Text { text: root.formatTime(trackRow.modelData.durationMs); color: root.mutedColor; font.pixelSize: Theme.typeCaption }
+                    Text { text: root.formatTime(trackRow.modelData.durationMs); color: root.mutedColor; font.pointSize: Theme.typeCaption }
                     RoIconButton {
                         iconName: trackRow.modelData.favorite ? "rating" : "rating-unrated"
                         diameter: 36
@@ -224,7 +224,7 @@ Item {
                 width: Math.min(430, parent.width - 40)
                 text: qsTr("Bu çalma listesi henüz boş. Yukarıdaki Şarkı ekle düğmesiyle birden fazla parça seçebilirsin.")
                 color: root.mutedColor
-                font.pixelSize: Theme.typeBody
+                font.pointSize: Theme.typeBody
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
             }

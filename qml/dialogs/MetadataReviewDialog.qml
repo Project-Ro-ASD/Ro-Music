@@ -2,7 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic as Controls
+import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.roasd.RoMusic
 import "../components"
@@ -47,12 +47,6 @@ Controls.Dialog {
             root.libraryController.cancelMetadataSearch()
     }
 
-    background: Rectangle {
-        radius: Theme.radiusLarge
-        color: "#20232c"
-        border.width: 1
-        border.color: Theme.divider
-    }
 
     contentItem: ColumnLayout {
         spacing: Theme.space3
@@ -61,9 +55,7 @@ Controls.Dialog {
             Layout.fillWidth: true
             Layout.preferredHeight: 112
             radius: Theme.radiusMedium
-            color: Qt.rgba(1, 1, 1, 0.055)
-            border.width: 1
-            border.color: Theme.divider
+            color: Qt.alpha(Theme.text, 0.055)
 
             ColumnLayout {
                 anchors.fill: parent
@@ -73,13 +65,13 @@ Controls.Dialog {
                     Layout.fillWidth: true
                     text: qsTr("Uygulamada şu anda görünen metadata")
                     color: root.mutedColor
-                    font.pixelSize: Theme.typeCaption
+                    font.pointSize: Theme.typeCaption
                 }
                 Text {
                     Layout.fillWidth: true
                     text: root.currentTitle
                     color: root.foregroundColor
-                    font.pixelSize: Theme.typeSubtitle
+                    font.pointSize: Theme.typeSubtitle
                     font.bold: true
                     elide: Text.ElideRight
                 }
@@ -88,7 +80,7 @@ Controls.Dialog {
                     text: [root.currentArtist, root.currentAlbum]
                           .filter(value => value.length > 0).join("  ·  ")
                     color: root.mutedColor
-                    font.pixelSize: Theme.typeBody
+                    font.pointSize: Theme.typeBody
                     elide: Text.ElideRight
                 }
             }
@@ -98,9 +90,7 @@ Controls.Dialog {
             Layout.fillWidth: true
             Layout.preferredHeight: 108
             radius: Theme.radiusMedium
-            color: Qt.rgba(1, 1, 1, 0.04)
-            border.width: 1
-            border.color: Theme.divider
+            color: Qt.alpha(Theme.text, 0.04)
 
             ColumnLayout {
                 anchors.fill: parent
@@ -110,7 +100,7 @@ Controls.Dialog {
                     Layout.fillWidth: true
                     text: qsTr("Arama bilgilerini gerektiğinde düzeltebilirsin")
                     color: root.mutedColor
-                    font.pixelSize: Theme.typeCaption
+                    font.pointSize: Theme.typeCaption
                 }
                 RowLayout {
                     Layout.fillWidth: true
@@ -119,31 +109,13 @@ Controls.Dialog {
                         id: queryTitle
                         Layout.fillWidth: true
                         placeholderText: qsTr("Arama başlığı")
-                        color: root.foregroundColor
-                        placeholderTextColor: root.mutedColor
                         selectByMouse: true
-                        background: Rectangle {
-                            radius: Theme.radiusSmall
-                            color: Qt.rgba(1, 1, 1, 0.06)
-                            border.width: queryTitle.activeFocus ? 2 : 1
-                            border.color: queryTitle.activeFocus
-                                          ? root.accentColor : Theme.divider
-                        }
                     }
                     Controls.TextField {
                         id: queryArtist
                         Layout.fillWidth: true
                         placeholderText: qsTr("Arama sanatçısı")
-                        color: root.foregroundColor
-                        placeholderTextColor: root.mutedColor
                         selectByMouse: true
-                        background: Rectangle {
-                            radius: Theme.radiusSmall
-                            color: Qt.rgba(1, 1, 1, 0.06)
-                            border.width: queryArtist.activeFocus ? 2 : 1
-                            border.color: queryArtist.activeFocus
-                                          ? root.accentColor : Theme.divider
-                        }
                     }
                     RoButton {
                         text: qsTr("Bu bilgilerle ara")
@@ -166,7 +138,7 @@ Controls.Dialog {
                 Layout.fillWidth: true
                 text: root.libraryController.metadataStatusMessage
                 color: root.mutedColor
-                font.pixelSize: Theme.typeCaption
+                font.pointSize: Theme.typeCaption
                 wrapMode: Text.Wrap
             }
             Controls.BusyIndicator {
@@ -212,9 +184,8 @@ Controls.Dialog {
                 height: 166
                 radius: Theme.radiusMedium
                 color: suggestionCard.modelData.selected
-                       ? Qt.rgba(root.accentColor.r, root.accentColor.g,
-                                 root.accentColor.b, 0.16)
-                       : Qt.rgba(1, 1, 1, 0.05)
+                       ? Qt.alpha(root.accentColor, 0.16)
+                       : Qt.alpha(Theme.text, 0.05)
                 border.width: suggestionCard.modelData.selected ? 2 : 1
                 border.color: suggestionCard.modelData.selected
                               ? root.accentColor : Theme.divider
@@ -231,7 +202,7 @@ Controls.Dialog {
                             Layout.fillWidth: true
                             text: suggestionCard.modelData.title
                             color: root.foregroundColor
-                            font.pixelSize: Theme.typeSubtitle
+                            font.pointSize: Theme.typeSubtitle
                             font.bold: true
                             elide: Text.ElideRight
                         }
@@ -239,14 +210,14 @@ Controls.Dialog {
                             Layout.fillWidth: true
                             text: suggestionCard.modelData.artist || qsTr("Sanatçı belirtilmemiş")
                             color: root.foregroundColor
-                            font.pixelSize: Theme.typeBody
+                            font.pointSize: Theme.typeBody
                             elide: Text.ElideRight
                         }
                         Text {
                             Layout.fillWidth: true
                             text: suggestionCard.modelData.album || qsTr("Albüm belirtilmemiş")
                             color: root.mutedColor
-                            font.pixelSize: Theme.typeCaption
+                            font.pointSize: Theme.typeCaption
                             elide: Text.ElideRight
                         }
                         Text {
@@ -254,7 +225,7 @@ Controls.Dialog {
                             visible: suggestionCard.modelData.versionInfo.length > 0
                             text: suggestionCard.modelData.versionInfo
                             color: root.mutedColor
-                            font.pixelSize: Theme.typeCaption
+                            font.pointSize: Theme.typeCaption
                             elide: Text.ElideRight
                         }
                         Text {
@@ -267,7 +238,7 @@ Controls.Dialog {
                                            suggestionCard.modelData.durationDifferenceMs))
                             color: suggestionCard.modelData.localScore >= 80
                                    ? root.accentColor : root.mutedColor
-                            font.pixelSize: Theme.typeCaption
+                            font.pointSize: Theme.typeCaption
                             elide: Text.ElideRight
                         }
                     }
@@ -298,7 +269,7 @@ Controls.Dialog {
                          && !root.libraryController.metadataSearching
                 text: qsTr("Bu parça için gösterilecek MusicBrainz önerisi yok.")
                 color: root.mutedColor
-                font.pixelSize: Theme.typeBody
+                font.pointSize: Theme.typeBody
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
             }
@@ -316,7 +287,7 @@ Controls.Dialog {
                 Layout.fillWidth: true
                 text: qsTr("Kaynak: MusicBrainz. Müzik dosyan ve etiketlerin değiştirilmez.")
                 color: root.mutedColor
-                font.pixelSize: Theme.typeCaption
+                font.pointSize: Theme.typeCaption
                 wrapMode: Text.Wrap
             }
             RoButton {

@@ -2,7 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic as Controls
+import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.roasd.RoMusic
 import "../components"
@@ -32,7 +32,7 @@ Controls.Dialog {
             Layout.fillWidth: true
             text: qsTr("Otomatik seçilen kapağı değiştirebilirsin. Tüm seçenekler hafif, vektörel Qt çizimleridir.")
             color: root.mutedColor
-            font.pixelSize: Theme.typeBody
+            font.pointSize: Theme.typeBody
             wrapMode: Text.Wrap
         }
         GridView {
@@ -43,7 +43,8 @@ Controls.Dialog {
             cellWidth: 138
             cellHeight: 154
             clip: true
-            delegate: Controls.Button {
+            // Platform item: Ro-Style draws hover, focus and the selected state.
+            delegate: Controls.ItemDelegate {
                 id: coverButton
                 required property var modelData
                 width: 126
@@ -55,12 +56,7 @@ Controls.Dialog {
                     root.coverSelected(root.playlistId, modelData)
                     root.close()
                 }
-                background: Rectangle {
-                    radius: Theme.radiusLarge
-                    color: coverButton.hovered ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(1, 1, 1, 0.045)
-                    border.width: root.selectedKey === coverButton.modelData || coverButton.activeFocus ? 2 : 1
-                    border.color: root.selectedKey === coverButton.modelData ? root.accentColor : Theme.divider
-                }
+                highlighted: root.selectedKey === modelData
                 contentItem: ColumnLayout {
                     PlaylistCover {
                         Layout.preferredWidth: 108
@@ -71,19 +67,13 @@ Controls.Dialog {
                     Text {
                         Layout.fillWidth: true
                         text: coverButton.modelData.replace("-", " ")
-                        color: root.foregroundColor
-                        font.pixelSize: Theme.typeCaption
+                        color: coverButton.highlighted ? Theme.highlightedText : Theme.text
+                        font.pointSize: Theme.typeCaption
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideRight
                     }
                 }
             }
         }
-    }
-    background: Rectangle {
-        radius: Theme.radiusHero
-        color: Theme.panelRaised
-        border.width: 1
-        border.color: Theme.outlineStrong
     }
 }

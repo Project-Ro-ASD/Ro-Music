@@ -2,7 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic as Controls
+import QtQuick.Controls as Controls
 import QtQuick.Dialogs
 import QtQuick.Effects
 import QtQuick.Layouts
@@ -32,15 +32,27 @@ Kirigami.ApplicationWindow {
     minimumWidth: 940
     minimumHeight: 640
     visible: true
-    title: (player.title || qsTr("Ro Music")) + " — Ro Music"
+    title: player.title ? player.title + " — Ro-Music" : "Ro-Music"
     color: Theme.appBackground
 
-    property color backgroundColor: visualQuality === 2 ? Theme.appBackground
-                                                        : (player.palette["background"] || "#171923")
-    property color foregroundColor: player.palette["foreground"] || Theme.text
-    property color mutedColor: player.palette["mutedForeground"] || Theme.textMuted
-    property color accentColor: player.palette["accent"] || "#72d7ff"
-    property color secondaryAccentColor: player.palette["complementaryAccent"] || Qt.lighter(accentColor, 1.24)
+    // Cover-driven window wash: the cover tone is laid over the scheme background, in the
+    // dark or light variant that matches the active Ro colour scheme. Without a cover (or
+    // with visual quality "Sade") the window is the plain scheme background.
+    readonly property var coverPalette: player.palette
+    readonly property bool hasCoverPalette: player.coverUrl.toString().length > 0
+    property color backgroundColor: visualQuality === 2 || !hasCoverPalette
+        ? Theme.appBackground
+        : Theme.mix(Theme.appBackground,
+                    Theme.dark ? coverPalette["background"] : coverPalette["lightBackground"], 0.85)
+    property color foregroundColor: Theme.text
+    property color mutedColor: Theme.textMuted
+    // UI accent follows the system (selection, controls); the cover accent only colours
+    // the Now Playing seek wave and its companions.
+    property color accentColor: Theme.highlight
+    property color coverAccent: !hasCoverPalette ? Theme.highlight
+        : (Theme.dark ? coverPalette["accent"] : coverPalette["lightAccent"])
+    property color secondaryAccentColor: !hasCoverPalette ? Theme.highlight
+        : (Theme.dark ? coverPalette["complementaryAccent"] : coverPalette["lightComplementaryAccent"])
     property int animationMode: initialAnimationMode
     property int visualQuality: initialVisualQuality
     property int motionDuration: animationMode === 0 ? 280 : (animationMode === 1 ? 100 : 0)
@@ -145,13 +157,19 @@ Kirigami.ApplicationWindow {
         libraryController.addRecordingToPlaylist(recordingId, playlistId)
     }
 
+    // Scheme roles for the Theme singleton; must live in the window (see ThemeRoles.qml).
+    ThemeRoles {
+        id: themeRoles
+        Component.onCompleted: Theme.roles = themeRoles
+    }
+
     Component.onCompleted: {
         if (initialPage === "settings")
             Qt.callLater(window.showSettings)
     }
 
     Behavior on backgroundColor { ColorAnimation { duration: window.motionDuration } }
-    Behavior on accentColor { ColorAnimation { duration: window.motionDuration } }
+    Behavior on coverAccent { ColorAnimation { duration: window.motionDuration } }
     Behavior on secondaryAccentColor { ColorAnimation { duration: window.motionDuration } }
 
     FileDialog {
@@ -289,10 +307,12 @@ Kirigami.ApplicationWindow {
     Rectangle {
         anchors.fill: parent
         opacity: window.visualQuality === 2 ? 0.98 : 0.72
+        // Settles the wash towards the scheme background lower in the window so lists
+        // and the mini player keep scheme contrast.
         gradient: Gradient {
-            GradientStop { position: 0; color: Qt.rgba(0.03, 0.035, 0.05, 0.32) }
-            GradientStop { position: 0.65; color: Qt.rgba(0.025, 0.027, 0.04, 0.70) }
-            GradientStop { position: 1; color: Qt.rgba(0.015, 0.016, 0.025, 0.94) }
+            GradientStop { position: 0; color: Qt.alpha(Theme.appBackground, 0.18) }
+            GradientStop { position: 0.65; color: Qt.alpha(Theme.appBackground, 0.42) }
+            GradientStop { position: 1; color: Qt.alpha(Theme.appBackground, 0.70) }
         }
     }
 
@@ -340,7 +360,7 @@ Kirigami.ApplicationWindow {
                 queueModel: window.queueModel
                 foregroundColor: window.foregroundColor
                 mutedColor: window.mutedColor
-                accentColor: window.accentColor
+                accentColor: window.coverAccent
                 secondaryAccentColor: window.secondaryAccentColor
                 animationMode: window.animationMode
                 visualQuality: window.visualQuality
@@ -393,9 +413,9 @@ Kirigami.ApplicationWindow {
                 queueModel: window.queueModel
                 foregroundColor: window.foregroundColor
                 mutedColor: window.mutedColor
-                accentColor: window.accentColor
+                accentColor: window.coverAccent
                 secondaryAccentColor: window.secondaryAccentColor
-                surfaceColor: window.visualQuality === 2 ? Theme.panel : window.backgroundColor
+                surfaceColor: Theme.panel
                 motionDuration: window.motionDuration
                 animationMode: window.animationMode
                 onExpandRequested: window.showNowPlaying(true)
@@ -655,8 +675,7 @@ Kirigami.ApplicationWindow {
         z: 201
         visible: localMediaDropArea.containsDrag
         radius: Theme.radiusLarge
-        color: Qt.rgba(window.accentColor.r, window.accentColor.g,
-                       window.accentColor.b, 0.20)
+        color: Qt.alpha(window.accentColor, 0.20)
         border.width: 2
         border.color: window.accentColor
 
@@ -675,14 +694,14 @@ Kirigami.ApplicationWindow {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: qsTr("Müzik dosyalarını veya klasörlerini buraya bırak")
                 color: window.foregroundColor
-                font.pixelSize: Theme.typeSubtitle
+                font.pointSize: Theme.typeSubtitle
                 font.bold: true
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: qsTr("Dosyalar kuyruğa eklenir; klasörler için önce onay istenir.")
                 color: window.mutedColor
-                font.pixelSize: Theme.typeBody
+                font.pointSize: Theme.typeBody
             }
         }
     }

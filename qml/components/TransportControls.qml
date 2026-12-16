@@ -2,7 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic as Controls
+import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.roasd.RoMusic
 
@@ -12,7 +12,7 @@ RowLayout {
     required property var player
     required property var queueModel
     property color foregroundColor: Theme.text
-    property color accentColor: "#78d7ff"
+    property color accentColor: Theme.highlight
     property int mainButtonSize: 62
     property int sideButtonSize: 44
 

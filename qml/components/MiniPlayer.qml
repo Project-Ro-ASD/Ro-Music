@@ -2,7 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic as Controls
+import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.roasd.RoMusic
 
@@ -23,9 +23,7 @@ Rectangle {
 
     implicitHeight: 96
     radius: Theme.radiusLarge
-    color: Qt.rgba(surfaceColor.r, surfaceColor.g, surfaceColor.b, 0.94)
-    border.width: 1
-    border.color: Qt.rgba(1, 1, 1, 0.12)
+    color: Qt.alpha(surfaceColor, 0.94)
 
     RowLayout {
         anchors.fill: parent
@@ -61,7 +59,7 @@ Rectangle {
                 Layout.fillWidth: true
                 text: root.player.title || qsTr("Henüz parça seçilmedi")
                 color: root.foregroundColor
-                font.pixelSize: Theme.typeBody
+                font.pointSize: Theme.typeBody
                 font.weight: Font.DemiBold
                 elide: Text.ElideRight
             }
@@ -69,7 +67,7 @@ Rectangle {
                 Layout.fillWidth: true
                 text: root.player.artist
                 color: root.mutedColor
-                font.pixelSize: Theme.typeCaption
+                font.pointSize: Theme.typeCaption
                 elide: Text.ElideRight
             }
         }
@@ -96,7 +94,7 @@ Rectangle {
                 playing: root.player.playbackStatus === "Playing"
                 activeColor: root.accentColor
                 secondaryColor: root.secondaryAccentColor
-                inactiveColor: Qt.rgba(1, 1, 1, 0.16)
+                inactiveColor: Qt.alpha(Theme.text, 0.16)
                 animationMode: root.animationMode
                 durationMs: root.player.durationMs
                 onSeekRequested: fraction => root.player.seekFraction(fraction)

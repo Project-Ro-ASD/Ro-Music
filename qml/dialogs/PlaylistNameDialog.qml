@@ -2,7 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic as Controls
+import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.roasd.RoMusic
 
@@ -12,7 +12,7 @@ Controls.Dialog {
     property real recordingId: -1
     property color foregroundColor: Theme.text
     property color mutedColor: Theme.textMuted
-    property color accentColor: "#78d7ff"
+    property color accentColor: Theme.highlight
 
     signal submitted(string name, real recordingId)
 
@@ -34,12 +34,6 @@ Controls.Dialog {
             submitted(name, recordingId)
     }
 
-    background: Rectangle {
-        radius: Theme.radiusLarge
-        color: "#20232c"
-        border.width: 1
-        border.color: Qt.rgba(1, 1, 1, 0.16)
-    }
 
     contentItem: ColumnLayout {
         spacing: Theme.space3
@@ -48,24 +42,15 @@ Controls.Dialog {
             visible: root.recordingId > 0
             text: qsTr("Liste oluşturulduğunda seçtiğin parça otomatik olarak eklenecek.")
             color: root.mutedColor
-            font.pixelSize: Theme.typeCaption
+            font.pointSize: Theme.typeCaption
             wrapMode: Text.Wrap
         }
         Controls.TextField {
             id: nameField
             Layout.fillWidth: true
             implicitWidth: 330
-            color: root.foregroundColor
-            placeholderTextColor: root.mutedColor
             selectByMouse: true
             onAccepted: root.accept()
-            background: Rectangle {
-                implicitHeight: 46
-                radius: Theme.radiusMedium
-                color: Qt.rgba(1, 1, 1, 0.06)
-                border.width: nameField.activeFocus ? 2 : 1
-                border.color: nameField.activeFocus ? root.accentColor : Qt.rgba(1, 1, 1, 0.12)
-            }
         }
     }
 }

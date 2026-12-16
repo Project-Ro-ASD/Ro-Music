@@ -2,7 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic as Controls
+import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.roasd.RoMusic
@@ -28,59 +28,36 @@ Rectangle {
     signal collapseRequested()
 
     implicitWidth: compact ? 82 : 218
-    color: Qt.rgba(0.035, 0.038, 0.052, 0.96)
-    border.width: 1
-    border.color: Theme.divider
+    Kirigami.Theme.colorSet: Kirigami.Theme.Window
+    Kirigami.Theme.inherit: false
+    color: Kirigami.Theme.backgroundColor
 
-    component NavButton: Controls.Button {
+    Kirigami.Separator {
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+    }
+
+    // Platform list item: Ro-Style draws hover, selection and focus with the Ro scheme.
+    component NavButton: Controls.ItemDelegate {
         id: navControl
         required property string iconName
         property bool selected: false
         property string badgeText
         Layout.fillWidth: true
-        implicitHeight: 48
-        leftPadding: root.compact ? 12 : 14
-        rightPadding: 12
+        highlighted: selected
+        icon.name: iconName
+        display: root.compact ? Controls.AbstractButton.IconOnly : Controls.AbstractButton.TextBesideIcon
+        font.weight: selected ? Font.DemiBold : Font.Normal
 
-        background: Rectangle {
-            radius: Theme.radiusMedium
-            color: navControl.selected
-                   ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.16)
-                   : (navControl.hovered ? Qt.rgba(1, 1, 1, 0.08) : "transparent")
-            border.width: navControl.activeFocus ? 2 : 0
-            border.color: root.accentColor
-        }
-        contentItem: RowLayout {
-            spacing: Theme.space3
-            Kirigami.Icon {
-                source: navControl.iconName
-                color: navControl.selected ? root.accentColor : root.mutedColor
-                Layout.preferredWidth: 21
-                Layout.preferredHeight: 21
-            }
-            Text {
-                visible: !root.compact
-                Layout.fillWidth: true
-                text: navControl.text
-                color: navControl.selected ? root.foregroundColor : root.mutedColor
-                font.pixelSize: Theme.typeBody
-                font.weight: navControl.selected ? Font.DemiBold : Font.Normal
-                elide: Text.ElideRight
-            }
-            Rectangle {
-                visible: !root.compact && navControl.badgeText.length > 0
-                implicitWidth: badgeLabel.implicitWidth + 12
-                implicitHeight: 22
-                radius: 11
-                color: Qt.rgba(1, 1, 1, 0.075)
-                Text {
-                    id: badgeLabel
-                    anchors.centerIn: parent
-                    text: navControl.badgeText
-                    color: root.mutedColor
-                    font.pixelSize: Theme.typeCaption
-                }
-            }
+        Controls.Label {
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.space3
+            anchors.verticalCenter: parent.verticalCenter
+            visible: !root.compact && navControl.badgeText.length > 0
+            text: navControl.badgeText
+            color: navControl.highlighted ? Theme.highlightedText : Theme.textMuted
+            font.pointSize: Theme.typeCaption
         }
         Controls.ToolTip.visible: root.compact && hovered
         Controls.ToolTip.text: text
@@ -95,25 +72,18 @@ Rectangle {
             Layout.fillWidth: true
             Layout.bottomMargin: Theme.space5
             spacing: Theme.space3
-            Rectangle {
-                Layout.preferredWidth: 42
-                Layout.preferredHeight: 42
-                radius: 14
-                color: root.accentColor
-                Kirigami.Icon {
-                    anchors.centerIn: parent
-                    width: 23
-                    height: 23
-                    source: "media-optical-audio"
-                    color: "#101117"
-                }
+            Kirigami.Icon {
+                Layout.preferredWidth: Kirigami.Units.iconSizes.medium
+                Layout.preferredHeight: Kirigami.Units.iconSizes.medium
+                source: "org.roasd.RoMusic"
+                fallback: "media-optical-audio"
             }
-            Text {
+            Kirigami.Heading {
                 visible: !root.compact
-                text: "Ro Music"
-                color: root.foregroundColor
-                font.pixelSize: Theme.typeTitle
-                font.weight: Font.Bold
+                Layout.fillWidth: true
+                text: "Ro-Music"
+                level: 2
+                elide: Text.ElideRight
             }
         }
 
@@ -152,7 +122,7 @@ Rectangle {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         width: 10
-        color: resizeDrag.active ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.25) : "transparent"
+        color: resizeDrag.active ? Qt.alpha(Theme.highlight, 0.25) : "transparent"
         HoverHandler { cursorShape: Qt.SizeHorCursor }
         DragHandler {
             id: resizeDrag

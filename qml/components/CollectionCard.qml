@@ -2,7 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic as Controls
+import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.roasd.RoMusic
 
@@ -22,15 +22,17 @@ Controls.AbstractButton {
     activeFocusOnTab: false
     Accessible.name: qsTr("%1, %2 parça").arg(name).arg(trackCount)
 
+    // Ro card (rehber 01 · COL-33): background + text mix, hover/pressed mixes from
+    // RoTokens, no border or shadow; selection and keyboard focus use scheme roles.
     background: Rectangle {
         radius: Theme.radiusLarge
-        color: root.down
-               ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.22)
-               : (root.selected
-                  ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.16)
-                  : (root.hovered ? Qt.rgba(1, 1, 1, 0.105) : Qt.rgba(1, 1, 1, 0.055)))
-        border.width: root.activeFocus || root.selected ? 2 : 1
-        border.color: root.activeFocus || root.selected ? root.accentColor : Theme.divider
+        color: root.selected ? Qt.alpha(Theme.highlight, RoTokens.opacityListSelected)
+               : Theme.mix(Theme.appBackground, Theme.text,
+                           root.down ? RoTokens.opacityMixPressed
+                                     : (root.hovered ? RoTokens.opacityHover + RoTokens.opacityMixCard
+                                                     : RoTokens.opacityMixCard))
+        border.width: root.visualFocus ? 2 : 0
+        border.color: Theme.focusColor
     }
 
     contentItem: ColumnLayout {
@@ -48,14 +50,14 @@ Controls.AbstractButton {
             Layout.fillWidth: true
             text: root.name
             color: root.foregroundColor
-            font.pixelSize: Theme.typeSubtitle
+            font.pointSize: Theme.typeSubtitle
             font.bold: true
             elide: Text.ElideRight
         }
         Text {
             text: qsTr("%1 parça").arg(root.trackCount)
             color: root.mutedColor
-            font.pixelSize: Theme.typeCaption
+            font.pointSize: Theme.typeCaption
         }
     }
 
