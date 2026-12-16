@@ -2,18 +2,57 @@
 <component type="desktop-application">
   <id>org.roasd.RoMusic</id>
   <name>Ro-Music</name>
-  <summary>Local-first music player for KDE Plasma</summary>
+  <summary>Play and organize your local music library</summary>
+  <summary xml:lang="tr">Yerel müzik kütüphaneni çal ve düzenle</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
-  <developer id="org.roasd">
-    <name>Ro-ASD</name>
-  </developer>
   <description>
-    <p>Ro-Music is a native KDE music player focused on local libraries, responsive playback and cover-driven visuals.</p>
+    <p>Ro-Music is the music player of Ro-ASD. It plays the music files on
+    your computer with gapless playback, ReplayGain, a 10-band equalizer and
+    optional crossfade, keeps a fast library of your music folders and fits
+    into KDE Plasma: media controls, keyboard media keys and the system tray.
+    The window takes its tint from the album cover and follows your colour
+    scheme.</p>
+    <p>Online suggestions from MusicBrainz run only when you ask for them and
+    never change your music files.</p>
+    <p xml:lang="tr">Ro-Music, Ro-ASD'nin müzik çalarıdır. Bilgisayarındaki
+    müzik dosyalarını kesintisiz geçiş, ReplayGain, 10 bantlı ekolayzır ve
+    isteğe bağlı çapraz geçişle çalar; müzik klasörlerinden hızlı bir
+    kütüphane oluşturur ve KDE Plasma ile bütünleşir: medya denetimleri,
+    klavyedeki medya tuşları ve sistem tepsisi. Pencere rengini albüm
+    kapağından alır ve renk şemanı izler.</p>
+    <p xml:lang="tr">MusicBrainz'den çevrimiçi öneriler yalnız sen istediğinde
+    alınır ve müzik dosyalarını hiçbir zaman değiştirmez.</p>
   </description>
   <launchable type="desktop-id">org.roasd.RoMusic.desktop</launchable>
-  <url type="homepage">https://github.com/Project-Ro-ASD</url>
-  <provides><binary>ro-music</binary></provides>
-  <categories><category>AudioVideo</category><category>Audio</category></categories>
+  <url type="homepage">https://github.com/Project-Ro-ASD/Ro-Music</url>
+  <url type="bugtracker">https://github.com/Project-Ro-ASD/Ro-Music/issues</url>
+  <url type="vcs-browser">https://github.com/Project-Ro-ASD/Ro-Music</url>
+  <developer id="org.roasd">
+    <name>Project Ro-ASD</name>
+  </developer>
+  <provides>
+    <binary>ro-music</binary>
+    <dbus type="user">org.mpris.MediaPlayer2.RoMusic</dbus>
+    <mediatype>audio/mpeg</mediatype>
+    <mediatype>audio/flac</mediatype>
+    <mediatype>audio/x-wav</mediatype>
+    <mediatype>audio/ogg</mediatype>
+    <mediatype>audio/opus</mediatype>
+    <mediatype>audio/mp4</mediatype>
+  </provides>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Audio</category>
+    <category>Player</category>
+  </categories>
   <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-17">
+      <description>
+        <p>First Ro-ASD release.</p>
+        <p xml:lang="tr">İlk Ro-ASD sürümü.</p>
+      </description>
+    </release>
+  </releases>
 </component>

@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Ro-Music project CI hook (ro-app-template contract). Runs in a fedora:44 container.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+# CI containers start bare; local runs never install packages.
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+    dnf install -y dnf-plugins-core rpm-build python3 curl
+    dnf builddep -y packaging/ro-music.spec
+fi
+
+echo "== Ro-ASD application contract"
+python3 tools/validate-roasd-app.py
+
+echo "== Pinned RoTokens.qml (Ro-Theme)"
+python3 tools/check-ro-tokens.py
+
+echo "== Ro-Theme audit (no fixed colours, radii or forbidden styling)"
+audit="$(mktemp -d)/ro-tema-denetim.py"
+curl -fsSL -o "$audit" \
+    https://raw.githubusercontent.com/Project-Ro-ASD/Ro-Theme/main/docs/uygulama-rehberi/ro-tema-denetim.py
+python3 "$audit" qml --uyari-hata
+python3 "$audit" src --uyari-hata
+
+echo "== Desktop and AppStream metadata"
+desktop-file-validate packaging/org.roasd.RoMusic.desktop
+appstreamcli validate --no-net packaging/org.roasd.RoMusic.metainfo.xml
+
+echo "== Build, QML lint and tests"
+build="$(mktemp -d)"
+cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build "$build" --parallel
+cmake --build "$build" --target ro-music_qmllint
+export QT_QPA_PLATFORM=offscreen HOME="$build/home" XDG_RUNTIME_DIR="$build/runtime"
+mkdir -p -m 700 "$HOME" "$XDG_RUNTIME_DIR"
+# Serial run: playback timing tests are sensitive to parallel load.
+ctest --test-dir "$build" --output-on-failure --timeout 300 -j1

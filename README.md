@@ -1,75 +1,60 @@
 # Ro-Music
 
-Ro-Music is a native, local-first music player for KDE Plasma. The current
-`0.0.1-prototype` milestone proves the playback engine, MPRIS contract and the
-cover-driven visual language before the library and online metadata systems
-are built.
+Ro-Music, Ro-ASD'nin müzik çalarıdır: bilgisayarındaki müzik dosyalarını çalar,
+müzik klasörlerinden hızlı bir kütüphane kurar ve KDE Plasma ile bütünleşir.
+*Ro-Music is the local music player of Ro-ASD, built for KDE Plasma.*
 
-The durable development handoff, current blockers and exact next steps are in
-[`docs/CONTINUATION.md`](docs/CONTINUATION.md). Read it before continuing work;
-the P0.6 implementation is automated-test and PipeWire green. The same user has
-accepted the seek, animation, transport, palette and circular play-button fixes.
-P1 local-library implementation is complete at automated-test level and awaits
-the real-user acceptance tour recorded in [`docs/P1-VERIFICATION.md`](docs/P1-VERIFICATION.md).
+Sürüm: **0.1.0** · Lisans: GPL-3.0-or-later · Hedef: Fedora 44, KDE Plasma 6, Wayland
 
-## Current prototype
+## Neler var
 
-- C++20, Qt 6, Qt Quick/QML and Kirigami
-- GStreamer `playbin3` playback for local files
-- persistent/editable queue, play/pause, next/previous, seeking and volume
-- read-only TagLib metadata and embedded/sidecar artwork
-- SQLite/WAL local library, incremental folder scan, search, favorites and playlists
-- cover-derived dynamic palette and audio-reactive seek wave
-- MPRIS2 and single-instance D-Bus integration
-- no network access and no writes to music files
+- GStreamer `playbin3` ve PipeWire ile yerel dosya çalma; boşluksuz geçiş,
+  ReplayGain/R128, güvenli 10 bant ekolayzır, isteğe bağlı manuel/otomatik
+  çapraz geçiş (varsayılan kapalı).
+- SQLite/WAL kütüphanesi: artımlı klasör taraması, arama, albüm/sanatçı/tür,
+  favoriler, çalma listeleri, Dolphin'den sürükle-bırak.
+- KDE Plasma: MPRIS (medya denetleyicisi, medya tuşları, KDE Connect), sistem
+  tepsisi, tek örnek. Parça bildirimleri isteğe bağlıdır ve varsayılan kapalıdır.
+- Ro-Theme: renkler etkin KDE renk şemasından (`Kirigami.Theme`), ölçüler
+  `RoTokens`'tan, kontroller Ro-Style'dan gelir. Yalnız pencere arka planı ve
+  ilerleme dalgası albüm kapağından renk alır. Uygulama ikonu da renk şemasını izler.
+- MusicBrainz önerileri yalnız istenince çalışır ve yalnız uygulama
+  veritabanını değiştirir. **Müzik dosyalarına ve etiketlerine hiçbir zaman
+  yazılmaz.**
 
-## Build
+## Derleme
 
-On Fedora 44, install the development dependencies:
-
-```bash
-sudo dnf install qt6-qtbase-devel qt6-qtdeclarative-devel \
-  qt6-qtshadertools-devel kf6-kirigami-devel \
-  kf6-kdbusaddons-devel gstreamer1-devel gstreamer1-plugins-good \
-  taglib-devel sqlite-devel
-```
-
-Then build and test:
+Fedora 44 (ya da 45) üzerinde:
 
 ```bash
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
-cmake --build build
-ctest --test-dir build --output-on-failure
+sudo dnf install cmake ninja-build gcc-c++ qt6-qtbase-devel qt6-qtdeclarative-devel \
+  qt6-qtshadertools-devel kf6-kirigami-devel kf6-kdbusaddons-devel \
+  kf6-knotifications-devel kf6-kstatusnotifieritem-devel gstreamer1-devel \
+  gstreamer1-plugins-base-devel gstreamer1-plugins-good gstreamer1-plugins-bad-free \
+  pipewire-gstreamer taglib-devel sqlite-devel desktop-file-utils appstream
 ```
-
-For an optimized build, use `cmake --preset release`,
-`cmake --build --preset release` and `ctest --preset release`.
-
-Run with a local track or open files from the UI:
 
 ```bash
-./build/bin/ro-music /path/to/track.flac
+cmake --preset release
+cmake --build --preset release
+ctest --preset release
+./build-release/bin/ro-music /yol/parca.flac
 ```
 
-For a bounded UI/performance smoke run, use the diagnostic mode. It selects a
-silent fake audio sink, prints one JSON record and exits automatically:
+`--diagnostics-smoke` sessiz bir ses çıkışıyla arayüzü ölçer, tek satır JSON
+yazar ve kapanır; ayrıntılar `docs/CONTINUATION.md` içindedir.
 
-```bash
-./build-release/bin/ro-music --diagnostics-smoke \
-  --animation-mode full \
-  --diagnostics-screenshot /tmp/ro-music.png \
-  /path/to/track.flac
-```
+## Paketleme ve yayın
 
-`--animation-mode` accepts `full`, `reduced` or `off`. The diagnostic record
-includes first-frame time, process CPU/RSS, frame-time percentiles, renderer,
-device-pixel ratio and seek-wave shader state. These measurements are local
-evidence, not portable performance guarantees.
+- RPM: `packaging/ro-music.spec`; yerelde Fedora 44 üzerinde
+  `tools/build-rpm 0.1.0 x86_64 çıktı-klasörü`.
+- CI: `tools/project-ci` (sözleşme, RoTokens, Ro tema denetimi, metadata,
+  derleme, qmllint, testler) `ro-app-gate` kontrolünde toplanır.
+- Yayın: tam `vX.Y.Z` etiketi `.github/workflows/release.yml` ile x86_64 ve
+  aarch64 RPM'lerini üretip GitHub Release'e koyar; Ro-ASD dnf kanallarına
+  kabul Ro-Infrastructure üzerinden yapılır.
 
-## Project boundary
+## Geliştirici belgeleri
 
-Ro-Music is incubated independently. It does not yet modify or participate in
-the frozen Project-Ro-ASD compose/release path. Distribution integration is a
-later, separately gated milestone.
-
-License: GPL-3.0-or-later.
+Devam bağlamı, ürün kararları ve doğrulama kayıtları `docs/` altındadır; önce
+`AGENTS.md` ve `docs/CONTINUATION.md` okunmalıdır.

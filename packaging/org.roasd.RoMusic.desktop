@@ -1,7 +1,12 @@
 [Desktop Entry]
 Type=Application
 Name=Ro-Music
-Comment=Local-first music player for KDE Plasma
+GenericName=Music Player
+GenericName[tr]=Müzik Çalar
+Comment=Play and organize your local music library
+Comment[tr]=Yerel müzik kütüphaneni çal ve düzenle
+Keywords=music;audio;player;library;playlist;mp3;flac;
+Keywords[tr]=müzik;ses;çalar;oynatıcı;kütüphane;çalma listesi;şarkı;mp3;flac;
 Exec=ro-music %U
 Icon=org.roasd.RoMusic
 Terminal=false
