@@ -227,7 +227,8 @@ void MusicBrainzProviderTest::identifiesAndTimesRequests()
     QCOMPARE(network.requests.size(), 1);
     const QNetworkRequest first = network.requests.constFirst();
     QCOMPARE(first.rawHeader("Accept"), QByteArrayLiteral("application/json"));
-    QVERIFY(first.rawHeader("User-Agent").startsWith("Ro-Music/0.0.1"));
+    QCOMPARE(first.rawHeader("User-Agent"),
+             QByteArrayLiteral("Ro-Music/" RO_MUSIC_VERSION " (https://github.com/Project-Ro-ASD/Ro-Music)"));
     QCOMPARE(first.transferTimeout(), 15'000);
     // HTTP/2 disables Qt's IPv4/IPv6 fallback; broken IPv6 then times out.
     QCOMPARE(first.attribute(QNetworkRequest::Http2AllowedAttribute).toBool(), false);

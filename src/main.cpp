@@ -110,7 +110,7 @@ int main(int argc, char *argv[])
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("Ro-Music"));
     app.setApplicationDisplayName(QStringLiteral("Ro-Music"));
-    app.setApplicationVersion(QStringLiteral("0.0.1-prototype"));
+    app.setApplicationVersion(QStringLiteral(RO_MUSIC_VERSION));
     app.setOrganizationName(QStringLiteral("Ro-ASD"));
     app.setOrganizationDomain(QStringLiteral("roasd.org"));
     app.setDesktopFileName(QStringLiteral("org.roasd.RoMusic"));
@@ -122,7 +122,7 @@ int main(int argc, char *argv[])
     app.setWindowIcon(applicationIcon);
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral("KDE Plasma için local-first müzik oynatıcı prototipi"));
+    parser.setApplicationDescription(QStringLiteral("KDE Plasma ve Ro-ASD için yerel müzik oynatıcı"));
     parser.addHelpOption();
     parser.addVersionOption();
     QCommandLineOption diagnosticsOption(QStringLiteral("diagnostics-smoke"),

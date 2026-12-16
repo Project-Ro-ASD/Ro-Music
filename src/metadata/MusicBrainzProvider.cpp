@@ -221,7 +221,7 @@ void MusicBrainzProvider::startPendingSearch()
     QNetworkRequest request(buildSearchUrlForTerms(terms));
     request.setRawHeader("Accept", "application/json");
     request.setRawHeader("User-Agent",
-                         "Ro-Music/0.0.1 (https://github.com/Project-Ro-ASD)");
+                         "Ro-Music/" RO_MUSIC_VERSION " (https://github.com/Project-Ro-ASD/Ro-Music)");
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                          QNetworkRequest::NoLessSafeRedirectPolicy);
     // HTTP/2 uses a single connection, so Qt cannot race IPv4 against IPv6.
