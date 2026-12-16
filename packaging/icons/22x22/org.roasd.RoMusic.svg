@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Ro-Music</title>
+  <!-- Küçük boy: Ro-ASD halkasının üst yarısı; dış yay soldan tepeye, iç yay tepeden sağa.
+       Renkler KDE renk şemasından gelir: başlık vurgu, kulaklıklar metin rengi. -->
+  <style type="text/css" id="current-color-scheme">.ColorScheme-Text{color:#2b2d2f;}.ColorScheme-Highlight{color:#3059a6;}</style>
+  <g class="ColorScheme-Highlight">
+    <path d="M16.0 74.0A48 48 0 0 1 82.0 29.5" fill="none" stroke="currentColor" stroke-width="11" stroke-linecap="butt"/>
+    <path d="M48.8 41.4A36 36 0 0 1 100.0 74.0" fill="none" stroke="currentColor" stroke-width="11" stroke-linecap="round"/>
+  </g>
+  <g class="ColorScheme-Text" fill="currentColor">
+    <rect x="7" y="68" width="30" height="48" rx="13"/>
+    <rect x="91" y="68" width="30" height="48" rx="13"/>
+  </g>
+</svg>

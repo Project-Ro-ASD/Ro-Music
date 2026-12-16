@@ -1,11 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#55d8ff"/>
-      <stop offset="1" stop-color="#a36bff"/>
-    </linearGradient>
-  </defs>
-  <rect x="8" y="8" width="112" height="112" rx="34" fill="#17131f"/>
-  <path d="M22 71c10 0 10-20 20-20s10 32 20 32 10-43 20-43 10 31 24 31" fill="none" stroke="url(#g)" stroke-width="9" stroke-linecap="round"/>
-  <circle cx="106" cy="71" r="9" fill="#f8f8fb"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Ro-Music</title>
+  <!-- Kulaklık başlığı Ro-ASD halka işaretinin üst yarısıdır (Ro-Theme assets/brand/ro-asd-mark.svg).
+       Renkler KDE renk şemasından gelir: başlık vurgu, kulaklıklar metin rengi. -->
+  <style type="text/css" id="current-color-scheme">.ColorScheme-Text{color:#2b2d2f;}.ColorScheme-Highlight{color:#3059a6;}</style>
+  <defs><clipPath id="baslik"><rect x="0" y="0" width="128" height="72.5"/></clipPath></defs>
+  <g class="ColorScheme-Highlight" clip-path="url(#baslik)">
+    <g transform="translate(13 14) scale(0.076171) translate(-106.55 -107.45)">
+      <g fill="none" stroke="currentColor" stroke-linejoin="miter">
+        <path d="M1402.8 822.4A581.3 581.3 0 0 0 641.87 269.55" stroke-width="68" stroke-linecap="round"/>
+        <path d="M976.73 168.78A671.8 671.8 0 0 0 155.57 911.02" stroke-width="68"/>
+      </g>
+      <path d="M170.58 909.02L245 834.6L245 801.8L226.8 801.8L151.9 876.7L155.57 911.02Z" fill="currentColor"/>
+    </g>
+  </g>
+  <g class="ColorScheme-Text" fill="currentColor">
+    <rect x="6.7" y="64.5" width="24" height="44" rx="11"/>
+    <rect x="99.7" y="64.5" width="24" height="44" rx="11"/>
+  </g>
 </svg>

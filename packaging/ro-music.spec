@@ -83,6 +83,9 @@ ctest --test-dir %{__cmake_builddir} --output-on-failure --timeout 300 -j1
 %{_bindir}/ro-music
 %{_datadir}/applications/org.roasd.RoMusic.desktop
 %{_datadir}/icons/hicolor/scalable/apps/org.roasd.RoMusic.svg
+%{_datadir}/icons/hicolor/16x16/apps/org.roasd.RoMusic.svg
+%{_datadir}/icons/hicolor/22x22/apps/org.roasd.RoMusic.svg
+%{_datadir}/icons/hicolor/32x32/apps/org.roasd.RoMusic.svg
 %{_datadir}/knotifications6/org.roasd.RoMusic.notifyrc
 %{_metainfodir}/org.roasd.RoMusic.metainfo.xml
 

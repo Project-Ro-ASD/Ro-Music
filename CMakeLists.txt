@@ -169,6 +169,11 @@ install(TARGETS ro-music RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES packaging/org.roasd.RoMusic.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES packaging/org.roasd.RoMusic.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
 install(FILES packaging/org.roasd.RoMusic.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+# Hand-tuned small sizes: the logo's double arc merges below 48 px (Ro-Theme 09 · ICO-07).
+foreach(icon_size 16 22 32)
+    install(FILES packaging/icons/${icon_size}x${icon_size}/org.roasd.RoMusic.svg
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${icon_size}x${icon_size}/apps)
+endforeach()
 install(FILES packaging/org.roasd.RoMusic.notifyrc DESTINATION ${CMAKE_INSTALL_DATADIR}/knotifications6)
 
 enable_testing()
