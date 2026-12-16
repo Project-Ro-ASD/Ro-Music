@@ -60,6 +60,7 @@ Kirigami.ApplicationWindow {
     property string pendingDeletePlaylistName: ""
     property var pendingCoverTarget: null
     property var pendingDroppedFolders: []
+    property var pendingMetadataReview: ({})
     readonly property real sidebarMaximumWidth: Math.max(232, Math.min(420, width - 650))
     readonly property real effectiveQueueWidth: Math.max(300, Math.min(queueWidth, contentArea.width * 0.66))
 
@@ -215,87 +216,40 @@ Kirigami.ApplicationWindow {
         onSubmitted: (name, ignoredRecordingId) => window.libraryController.saveQueueAsPlaylist(name)
     }
 
-    Controls.Dialog {
+    ConfirmActionDialog {
         id: duplicateDialog
         parent: Controls.Overlay.overlay
-        modal: true
-        focus: true
-        width: Math.min(460, parent.width - 48)
-        x: Math.round((parent.width - width) / 2)
-        y: Math.round((parent.height - height) / 2)
         title: qsTr("Parça zaten listede")
-        standardButtons: Controls.Dialog.Yes | Controls.Dialog.No
+        foregroundColor: window.foregroundColor
+        message: qsTr("“%1” bu parçayı zaten içeriyor. Yine de bir kez daha eklemek istiyor musun?")
+                 .arg(window.pendingPlaylistName)
         onAccepted: window.libraryController.addRecordingToPlaylist(
                         window.pendingRecordingId, window.pendingPlaylistId)
-        contentItem: Text {
-            width: 390
-            text: qsTr("“%1” bu parçayı zaten içeriyor. Yine de bir kez daha eklemek istiyor musun?")
-                  .arg(window.pendingPlaylistName)
-            color: window.foregroundColor
-            font.pixelSize: Theme.typeBody
-            wrapMode: Text.Wrap
-        }
-        background: Rectangle {
-            radius: Theme.radiusLarge
-            color: "#20232c"
-            border.width: 1
-            border.color: Theme.divider
-        }
     }
 
-    Controls.Dialog {
+    ConfirmActionDialog {
         id: deletePlaylistDialog
         parent: Controls.Overlay.overlay
-        modal: true
-        focus: true
-        width: Math.min(440, parent.width - 48)
-        x: Math.round((parent.width - width) / 2)
-        y: Math.round((parent.height - height) / 2)
+        preferredWidth: 440
+        messageWidth: 370
         title: qsTr("Çalma listesini sil")
-        standardButtons: Controls.Dialog.Yes | Controls.Dialog.No
+        foregroundColor: window.foregroundColor
+        message: qsTr("“%1” çalma listesi silinsin mi? Müzik dosyaların silinmez.")
+                 .arg(window.pendingDeletePlaylistName)
         onAccepted: window.libraryController.deletePlaylist(window.pendingDeletePlaylistId)
-        contentItem: Text {
-            width: 370
-            text: qsTr("“%1” çalma listesi silinsin mi? Müzik dosyaların silinmez.")
-                  .arg(window.pendingDeletePlaylistName)
-            color: window.foregroundColor
-            font.pixelSize: Theme.typeBody
-            wrapMode: Text.Wrap
-        }
-        background: Rectangle {
-            radius: Theme.radiusLarge
-            color: "#20232c"
-            border.width: 1
-            border.color: Theme.divider
-        }
     }
 
-    Controls.Dialog {
+    ConfirmActionDialog {
         id: droppedFoldersDialog
         parent: Controls.Overlay.overlay
-        modal: true
-        focus: true
-        width: Math.min(500, parent.width - 48)
-        x: Math.round((parent.width - width) / 2)
-        y: Math.round((parent.height - height) / 2)
+        preferredWidth: 500
+        messageWidth: 420
         title: qsTr("Klasörleri kütüphaneye ekle")
-        standardButtons: Controls.Dialog.Yes | Controls.Dialog.No
+        foregroundColor: window.foregroundColor
+        message: qsTr("Bıraktığın %1 klasör kütüphaneye eklenecek ve içindeki müzikler taranacak. Devam edilsin mi?")
+                 .arg(window.pendingDroppedFolders.length)
         onAccepted: window.libraryController.addLibraryFolders(window.pendingDroppedFolders)
         onClosed: window.pendingDroppedFolders = []
-        contentItem: Text {
-            width: 420
-            text: qsTr("Bıraktığın %1 klasör kütüphaneye eklenecek ve içindeki müzikler taranacak. Devam edilsin mi?")
-                  .arg(window.pendingDroppedFolders.length)
-            color: window.foregroundColor
-            font.pixelSize: Theme.typeBody
-            wrapMode: Text.Wrap
-        }
-        background: Rectangle {
-            radius: Theme.radiusLarge
-            color: "#20232c"
-            border.width: 1
-            border.color: Theme.divider
-        }
     }
 
     Rectangle {
@@ -562,6 +516,16 @@ Kirigami.ApplicationWindow {
                 window.pendingDeletePlaylistName = playlistName
                 deletePlaylistDialog.open()
             }
+            onMetadataRequested: (recordingId, title, artist, album, durationMs) => {
+                window.pendingMetadataReview = {
+                    "recordingId": recordingId,
+                    "title": title,
+                    "artist": artist,
+                    "album": album,
+                    "durationMs": durationMs
+                }
+                metadataReviewLoader.active = true
+            }
         }
     }
 
@@ -635,6 +599,33 @@ Kirigami.ApplicationWindow {
             onVisualQualityRequested: quality => {
                 window.visualQuality = quality
                 window.appSettings.saveAppearance(window.animationMode, window.visualQuality)
+            }
+        }
+    }
+
+    Loader {
+        id: metadataReviewLoader
+        active: false
+        sourceComponent: Component {
+            Item {
+                Component.onCompleted: metadataReviewDialog.open()
+                MetadataReviewDialog {
+                    id: metadataReviewDialog
+                    parent: Controls.Overlay.overlay
+                    libraryController: window.libraryController
+                    foregroundColor: window.foregroundColor
+                    mutedColor: window.mutedColor
+                    accentColor: window.accentColor
+                    recordingId: window.pendingMetadataReview.recordingId || -1
+                    currentTitle: window.pendingMetadataReview.title || ""
+                    currentArtist: window.pendingMetadataReview.artist || ""
+                    currentAlbum: window.pendingMetadataReview.album || ""
+                    currentDurationMs: window.pendingMetadataReview.durationMs || 0
+                    onClosed: {
+                        window.pendingMetadataReview = ({})
+                        metadataReviewLoader.active = false
+                    }
+                }
             }
         }
     }

@@ -7,7 +7,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Concurrent DBus Gui Qml Quick QuickControls2 ShaderTools Test Widgets)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Concurrent DBus Gui Network Qml Quick QuickControls2 ShaderTools Test Widgets)
 find_package(KF6DBusAddons REQUIRED)
 find_package(KF6Kirigami REQUIRED)
 find_package(KF6Notifications REQUIRED)
@@ -16,6 +16,7 @@ find_package(SQLite3 REQUIRED)
 find_package(TagLib REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GStreamer REQUIRED IMPORTED_TARGET gstreamer-1.0)
+pkg_check_modules(GStreamerController REQUIRED IMPORTED_TARGET gstreamer-controller-1.0)
 
 if(NOT TARGET SQLite3::SQLite3)
     add_library(SQLite3::SQLite3 ALIAS SQLite::SQLite3)
@@ -53,6 +54,11 @@ set(RO_MUSIC_CORE_SOURCES
     src/library/Track.h
     src/metadata/MetadataReader.cpp
     src/metadata/MetadataReader.h
+    src/metadata/MetadataCandidate.h
+    src/metadata/MetadataMatcher.cpp
+    src/metadata/MetadataMatcher.h
+    src/metadata/MusicBrainzProvider.cpp
+    src/metadata/MusicBrainzProvider.h
     src/settings/AppSettings.cpp
     src/settings/AppSettings.h
     src/visual/PaletteExtractor.cpp
@@ -88,6 +94,8 @@ qt_add_qml_module(ro-music
         qml/components/WaveSeek.qml
         qml/dialogs/PlaylistNameDialog.qml
         qml/dialogs/PlaylistCoverDialog.qml
+        qml/dialogs/ConfirmActionDialog.qml
+        qml/dialogs/MetadataReviewDialog.qml
         qml/pages/LibraryPage.qml
         qml/pages/CollectionDetailPage.qml
         qml/pages/NowPlayingPage.qml
@@ -128,6 +136,7 @@ target_link_libraries(ro-music PRIVATE
     Qt6::Concurrent
     Qt6::DBus
     Qt6::Gui
+    Qt6::Network
     Qt6::Qml
     Qt6::Quick
     Qt6::QuickControls2
@@ -137,6 +146,7 @@ target_link_libraries(ro-music PRIVATE
     KF6::StatusNotifierItem
     KF6Kirigami
     PkgConfig::GStreamer
+    PkgConfig::GStreamerController
     SQLite3::SQLite3
     TagLib::tag
 )
@@ -291,6 +301,11 @@ qt_add_executable(ro-music-library-controller-test
     src/library/Track.h
     src/metadata/MetadataReader.cpp
     src/metadata/MetadataReader.h
+    src/metadata/MetadataCandidate.h
+    src/metadata/MetadataMatcher.cpp
+    src/metadata/MetadataMatcher.h
+    src/metadata/MusicBrainzProvider.cpp
+    src/metadata/MusicBrainzProvider.h
     src/visual/PaletteExtractor.cpp
     src/visual/PaletteExtractor.h
 )
@@ -299,8 +314,10 @@ target_link_libraries(ro-music-library-controller-test PRIVATE
     Qt6::Concurrent
     Qt6::Core
     Qt6::Gui
+    Qt6::Network
     Qt6::Test
     PkgConfig::GStreamer
+    PkgConfig::GStreamerController
     SQLite3::SQLite3
     TagLib::tag
 )
@@ -354,6 +371,7 @@ target_link_libraries(ro-music-playback-test PRIVATE
     Qt6::Gui
     Qt6::Test
     PkgConfig::GStreamer
+    PkgConfig::GStreamerController
     TagLib::tag
 )
 target_compile_options(ro-music-playback-test PRIVATE
@@ -383,6 +401,43 @@ target_compile_options(ro-music-metadata-test PRIVATE
 )
 add_test(NAME ro-music-metadata-test COMMAND ro-music-metadata-test)
 set_tests_properties(ro-music-metadata-test PROPERTIES TIMEOUT 15)
+
+qt_add_executable(ro-music-musicbrainz-test
+    tests/MusicBrainzProviderTest.cpp
+    src/metadata/MetadataCandidate.h
+    src/metadata/MetadataMatcher.cpp
+    src/metadata/MetadataMatcher.h
+    src/metadata/MusicBrainzProvider.cpp
+    src/metadata/MusicBrainzProvider.h
+)
+target_include_directories(ro-music-musicbrainz-test PRIVATE src)
+target_link_libraries(ro-music-musicbrainz-test PRIVATE
+    Qt6::Core
+    Qt6::Network
+    Qt6::Test
+)
+target_compile_options(ro-music-musicbrainz-test PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Werror=return-type>
+)
+add_test(NAME ro-music-musicbrainz-test COMMAND ro-music-musicbrainz-test)
+set_tests_properties(ro-music-musicbrainz-test PROPERTIES TIMEOUT 30)
+
+qt_add_executable(ro-music-metadata-matcher-test
+    tests/MetadataMatcherTest.cpp
+    src/metadata/MetadataCandidate.h
+    src/metadata/MetadataMatcher.cpp
+    src/metadata/MetadataMatcher.h
+)
+target_include_directories(ro-music-metadata-matcher-test PRIVATE src)
+target_link_libraries(ro-music-metadata-matcher-test PRIVATE
+    Qt6::Core
+    Qt6::Test
+)
+target_compile_options(ro-music-metadata-matcher-test PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Werror=return-type>
+)
+add_test(NAME ro-music-metadata-matcher-test COMMAND ro-music-metadata-matcher-test)
+set_tests_properties(ro-music-metadata-matcher-test PROPERTIES TIMEOUT 15)
 
 function(add_ro_music_ui_smoke_test test_name scale animation_mode)
     add_test(NAME ${test_name}

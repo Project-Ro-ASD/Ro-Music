@@ -63,6 +63,8 @@ private slots:
     void rejectsIncompleteCurrentSchema();
     void rollsBackFailedMigration();
     void upgradesVersionOneWithoutLosingRows();
+    void upgradesVersionThreeWithoutLosingRows();
+    void upgradesVersionFourWithoutLosingCandidates();
 };
 
 void LibraryDatabaseTest::defaultPathUsesXdgDataLocation()
@@ -88,8 +90,11 @@ void LibraryDatabaseTest::createsVersionedWalSchema()
     QCOMPARE(check.scalarInt("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN "
                              "('schema_migrations','artists','artist_credits','artist_credit_items','albums',"
                              "'recordings','library_roots','media_files','exclusions','genres','recording_genres',"
-                             "'favorites','recording_stats','playlists','playlist_items','queue_items','playback_state');"),
-             17);
+                             "'favorites','recording_stats','playlists','playlist_items','queue_items','playback_state',"
+                             "'metadata_candidates','metadata_selections','metadata_search_cache');"),
+             20);
+    QCOMPARE(check.scalarInt("SELECT count(*) FROM pragma_table_info('metadata_candidates') "
+                             "WHERE name='version_info';"), 1);
 }
 
 void LibraryDatabaseTest::reopensWithoutRepeatingMigration()
@@ -109,7 +114,7 @@ void LibraryDatabaseTest::reopensWithoutRepeatingMigration()
     }
 
     SqliteConnection check(path);
-    QCOMPARE(check.scalarInt("SELECT count(*) FROM schema_migrations;"), 3);
+    QCOMPARE(check.scalarInt("SELECT count(*) FROM schema_migrations;"), 5);
 }
 
 void LibraryDatabaseTest::modelsRecordingFileVariantsAndArtistCredits()
@@ -169,7 +174,7 @@ void LibraryDatabaseTest::rejectsIncompleteCurrentSchema()
     {
         SqliteConnection connection(path);
         QVERIFY(connection.database);
-        QVERIFY(connection.execute("PRAGMA user_version = 3;"));
+        QVERIFY(connection.execute("PRAGMA user_version = 5;"));
     }
 
     LibraryDatabase database(path);
@@ -224,6 +229,9 @@ DROP TABLE playlist_items;
 DROP TABLE playlists;
 DROP TABLE queue_items;
 DROP TABLE playback_state;
+DROP TABLE metadata_selections;
+DROP TABLE metadata_candidates;
+DROP TABLE metadata_search_cache;
 ALTER TABLE media_files DROP COLUMN palette_json;
 ALTER TABLE media_files DROP COLUMN available;
 ALTER TABLE media_files DROP COLUMN artwork_url;
@@ -231,6 +239,8 @@ ALTER TABLE media_files DROP COLUMN last_seen_scan;
 ALTER TABLE library_roots DROP COLUMN scan_generation;
 DELETE FROM schema_migrations WHERE version=2;
 DELETE FROM schema_migrations WHERE version=3;
+DELETE FROM schema_migrations WHERE version=4;
+DELETE FROM schema_migrations WHERE version=5;
 PRAGMA user_version=1;
 INSERT INTO library_roots(id,path) VALUES(1,'/music');
 INSERT INTO artists(id,name) VALUES(1,'Artist');
@@ -247,7 +257,80 @@ INSERT INTO media_files(id,recording_id,library_root_id,path) VALUES(1,1,1,'/mus
     SqliteConnection check(path);
     QCOMPARE(check.scalarInt("SELECT count(*) FROM recordings;"), 1);
     QCOMPARE(check.scalarInt("SELECT count(*) FROM media_files WHERE available=1;"), 1);
-    QCOMPARE(check.scalarInt("SELECT count(*) FROM schema_migrations;"), 3);
+    QCOMPARE(check.scalarInt("SELECT count(*) FROM schema_migrations;"), 5);
+}
+
+void LibraryDatabaseTest::upgradesVersionThreeWithoutLosingRows()
+{
+    QTemporaryDir temporaryDirectory;
+    QVERIFY(temporaryDirectory.isValid());
+    const QString path = temporaryDirectory.filePath(QStringLiteral("library.sqlite3"));
+
+    {
+        LibraryDatabase current(path);
+        QVERIFY2(current.open(), qPrintable(current.lastError()));
+    }
+    {
+        SqliteConnection versionThree(path);
+        QVERIFY(versionThree.execute(R"SQL(
+PRAGMA foreign_keys=OFF;
+DROP TABLE metadata_selections;
+DROP TABLE metadata_candidates;
+DROP TABLE metadata_search_cache;
+DELETE FROM schema_migrations WHERE version=4;
+DELETE FROM schema_migrations WHERE version=5;
+PRAGMA user_version=3;
+INSERT INTO library_roots(id,path) VALUES(1,'/music');
+INSERT INTO artists(id,name) VALUES(1,'Artist');
+INSERT INTO artist_credits(id) VALUES(1);
+INSERT INTO artist_credit_items(artist_credit_id,position,artist_id) VALUES(1,0,1);
+INSERT INTO recordings(id,title,artist_credit_id,duration_us) VALUES(1,'Song',1,1000000);
+INSERT INTO media_files(id,recording_id,library_root_id,path,available)
+VALUES(1,1,1,'/music/song.flac',1);
+)SQL"));
+    }
+
+    LibraryDatabase upgraded(path);
+    QVERIFY2(upgraded.open(), qPrintable(upgraded.lastError()));
+    QCOMPARE(upgraded.schemaVersion(), 5);
+    SqliteConnection check(path);
+    QCOMPARE(check.scalarInt("SELECT count(*) FROM recordings;"), 1);
+    QCOMPARE(check.scalarInt("SELECT count(*) FROM metadata_candidates;"), 0);
+    QCOMPARE(check.scalarInt("SELECT count(*) FROM schema_migrations;"), 5);
+}
+
+void LibraryDatabaseTest::upgradesVersionFourWithoutLosingCandidates()
+{
+    QTemporaryDir temporaryDirectory;
+    QVERIFY(temporaryDirectory.isValid());
+    const QString path = temporaryDirectory.filePath(QStringLiteral("library.sqlite3"));
+
+    {
+        LibraryDatabase current(path);
+        QVERIFY2(current.open(), qPrintable(current.lastError()));
+    }
+    {
+        SqliteConnection versionFour(path);
+        QVERIFY(versionFour.execute(R"SQL(
+INSERT INTO recordings(id,title,duration_us) VALUES(1,'Local Song',180000000);
+INSERT INTO metadata_candidates(
+    recording_id,provider,provider_item_id,title,artist,album,duration_us,provider_score)
+VALUES(1,'musicbrainz','recording:release','Remote Song','Remote Artist',
+       'Remote Album',181000000,95);
+ALTER TABLE metadata_candidates DROP COLUMN version_info;
+DELETE FROM schema_migrations WHERE version=5;
+PRAGMA user_version=4;
+)SQL"));
+    }
+
+    LibraryDatabase upgraded(path);
+    QVERIFY2(upgraded.open(), qPrintable(upgraded.lastError()));
+    QCOMPARE(upgraded.schemaVersion(), 5);
+    SqliteConnection check(path);
+    QCOMPARE(check.scalarInt("SELECT count(*) FROM metadata_candidates;"), 1);
+    QCOMPARE(check.scalarInt("SELECT count(*) FROM metadata_candidates "
+                             "WHERE version_info='';"), 1);
+    QCOMPARE(check.scalarInt("SELECT count(*) FROM schema_migrations;"), 5);
 }
 
 QTEST_GUILESS_MAIN(LibraryDatabaseTest)

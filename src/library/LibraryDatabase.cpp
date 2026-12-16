@@ -169,6 +169,47 @@ ALTER TABLE playlists ADD COLUMN cover_key TEXT NOT NULL DEFAULT '';
 ALTER TABLE playlists ADD COLUMN cover_custom INTEGER NOT NULL DEFAULT 0 CHECK (cover_custom IN (0, 1));
 )SQL";
 
+constexpr const char *Migration4 = R"SQL(
+CREATE TABLE metadata_candidates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    recording_id INTEGER NOT NULL REFERENCES recordings(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL CHECK (length(trim(provider)) > 0),
+    provider_item_id TEXT NOT NULL CHECK (length(trim(provider_item_id)) > 0),
+    recording_mbid TEXT NOT NULL DEFAULT '',
+    release_mbid TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL CHECK (length(trim(title)) > 0),
+    artist TEXT NOT NULL DEFAULT '',
+    album TEXT NOT NULL DEFAULT '',
+    duration_us INTEGER CHECK (duration_us IS NULL OR duration_us >= 0),
+    provider_score INTEGER NOT NULL DEFAULT 0 CHECK (provider_score BETWEEN 0 AND 100),
+    fetched_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    UNIQUE (recording_id, provider, provider_item_id)
+);
+
+CREATE TABLE metadata_selections (
+    recording_id INTEGER PRIMARY KEY REFERENCES recordings(id) ON DELETE CASCADE,
+    candidate_id INTEGER NOT NULL REFERENCES metadata_candidates(id) ON DELETE RESTRICT,
+    selected_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+CREATE TABLE metadata_search_cache (
+    recording_id INTEGER NOT NULL REFERENCES recordings(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL CHECK (length(trim(provider)) > 0),
+    query_title TEXT NOT NULL,
+    query_artist TEXT NOT NULL DEFAULT '',
+    result_count INTEGER NOT NULL DEFAULT 0 CHECK (result_count >= 0),
+    fetched_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY (recording_id, provider)
+);
+
+CREATE INDEX metadata_candidates_recording_idx ON metadata_candidates(recording_id, provider);
+CREATE INDEX metadata_candidates_recording_mbid_idx ON metadata_candidates(recording_mbid);
+)SQL";
+
+constexpr const char *Migration5 = R"SQL(
+ALTER TABLE metadata_candidates ADD COLUMN version_info TEXT NOT NULL DEFAULT '';
+)SQL";
+
 } // namespace
 
 LibraryDatabase::LibraryDatabase(QString databasePath)
@@ -309,6 +350,12 @@ bool LibraryDatabase::applyMigrations()
     if(version < 3 && !applyMigration(3, Migration3)) {
         return false;
     }
+    if(version < 4 && !applyMigration(4, Migration4)) {
+        return false;
+    }
+    if(version < 5 && !applyMigration(5, Migration5)) {
+        return false;
+    }
     version = schemaVersion();
     if(version != LatestSchemaVersion) {
         m_lastError = QStringLiteral("Veritabanı şema yükseltmesi tamamlanamadı: %1/%2.")
@@ -329,9 +376,12 @@ bool LibraryDatabase::validateSchema()
         "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN "
         "('schema_migrations','artists','artist_credits','artist_credit_items','albums',"
         "'recordings','library_roots','media_files','exclusions','genres','recording_genres',"
-        "'favorites','recording_stats','playlists','playlist_items','queue_items','playback_state');";
-    if(scalarInt(TableCountSql) != 17
-       || scalarInt("SELECT count(*) FROM schema_migrations WHERE version BETWEEN 1 AND 3;") != 3) {
+        "'favorites','recording_stats','playlists','playlist_items','queue_items','playback_state',"
+        "'metadata_candidates','metadata_selections','metadata_search_cache');";
+    if(scalarInt(TableCountSql) != 20
+       || scalarInt("SELECT count(*) FROM schema_migrations WHERE version BETWEEN 1 AND 5;") != 5
+       || scalarInt("SELECT count(*) FROM pragma_table_info('metadata_candidates') "
+                    "WHERE name='version_info';") != 1) {
         m_lastError = QStringLiteral("SQLite şeması eksik veya migration kaydı tutarsız.");
         return false;
     }

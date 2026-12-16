@@ -278,6 +278,202 @@ Item {
                     }
                     Rectangle {
                         Layout.fillWidth: true
+                        implicitHeight: crossfadeColumn.implicitHeight + Theme.space4 * 2
+                        radius: Theme.radiusMedium
+                        color: Qt.rgba(1, 1, 1, 0.045)
+                        border.width: 1
+                        border.color: Theme.divider
+
+                        ColumnLayout {
+                            id: crossfadeColumn
+                            anchors.fill: parent
+                            anchors.margins: Theme.space4
+                            spacing: Theme.space3
+
+                            Text {
+                                text: qsTr("Çapraz geçiş")
+                                color: root.foregroundColor
+                                font.pixelSize: Theme.typeSubtitle
+                                font.bold: true
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: qsTr("Bir parça azalırken sonraki parçayı aynı anda yükseltir. Otomatik mod doğal parça sonunda, manuel mod parça seçimi ve Sonraki/Önceki eyleminde çalışır.")
+                                color: root.mutedColor
+                                font.pixelSize: Theme.typeCaption
+                                wrapMode: Text.Wrap
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.space3
+                                Text {
+                                    Layout.preferredWidth: 170
+                                    text: qsTr("Çalışma biçimi")
+                                    color: root.foregroundColor
+                                    font.pixelSize: Theme.typeBody
+                                }
+                                RoComboBox {
+                                    Layout.fillWidth: true
+                                    enabled: root.player.crossfadeAvailable
+                                    model: [qsTr("Kapalı"), qsTr("Yalnız otomatik"),
+                                            qsTr("Yalnız manuel"), qsTr("Manuel + otomatik")]
+                                    currentIndex: root.player.crossfadeMode
+                                    foregroundColor: root.foregroundColor
+                                    mutedColor: root.mutedColor
+                                    accentColor: root.accentColor
+                                    onActivated: index => root.player.setCrossfadeMode(index)
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.space3
+                                Text {
+                                    Layout.preferredWidth: 170
+                                    text: qsTr("Geçiş süresi")
+                                    color: root.foregroundColor
+                                    font.pixelSize: Theme.typeBody
+                                }
+                                Controls.Slider {
+                                    Layout.fillWidth: true
+                                    enabled: root.player.crossfadeAvailable
+                                             && root.player.crossfadeMode !== 0
+                                    from: 1
+                                    to: 12
+                                    stepSize: 1
+                                    value: root.player.crossfadeDurationSeconds
+                                    Accessible.name: qsTr("Çapraz geçiş süresi")
+                                    onMoved: root.player.setCrossfadeDurationSeconds(
+                                        Math.round(value))
+                                }
+                                Text {
+                                    Layout.preferredWidth: 76
+                                    horizontalAlignment: Text.AlignRight
+                                    text: qsTr("%1 saniye").arg(
+                                        root.player.crossfadeDurationSeconds)
+                                    color: root.player.crossfadeActive
+                                           ? root.accentColor : root.foregroundColor
+                                    font.pixelSize: Theme.typeBody
+                                }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: equalizerColumn.implicitHeight + Theme.space4 * 2
+                        radius: Theme.radiusMedium
+                        color: Qt.rgba(1, 1, 1, 0.045)
+                        border.width: 1
+                        border.color: Theme.divider
+
+                        ColumnLayout {
+                            id: equalizerColumn
+                            anchors.fill: parent
+                            anchors.margins: Theme.space4
+                            spacing: Theme.space3
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    Text {
+                                        text: qsTr("10 bant equalizer")
+                                        color: root.foregroundColor
+                                        font.pixelSize: Theme.typeSubtitle
+                                        font.bold: true
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: qsTr("Frekans bölgelerini ayarla; pozitif kazançta taşmayı azaltmak için ön kazanç otomatik düşürülür.")
+                                        color: root.mutedColor
+                                        font.pixelSize: Theme.typeCaption
+                                        wrapMode: Text.Wrap
+                                    }
+                                }
+                                Controls.Switch {
+                                    enabled: root.player.equalizerAvailable
+                                    checked: root.player.equalizerEnabled
+                                    text: checked ? qsTr("Açık") : qsTr("Kapalı")
+                                    onToggled: root.player.setEqualizerEnabled(checked)
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.space3
+                                Text {
+                                    Layout.preferredWidth: 170
+                                    text: qsTr("Equalizer profili")
+                                    color: root.foregroundColor
+                                    font.pixelSize: Theme.typeBody
+                                }
+                                RoComboBox {
+                                    Layout.fillWidth: true
+                                    enabled: root.player.equalizerAvailable
+                                    model: [qsTr("Düz"), qsTr("Bas güçlendirme"),
+                                            qsTr("Tiz güçlendirme"), qsTr("Vokal"),
+                                            qsTr("Rock"), qsTr("Elektronik"),
+                                            qsTr("Klasik"), qsTr("Özel")]
+                                    currentIndex: root.player.equalizerPreset
+                                    foregroundColor: root.foregroundColor
+                                    mutedColor: root.mutedColor
+                                    accentColor: root.accentColor
+                                    onActivated: index => root.player.setEqualizerPreset(index)
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 210
+                                spacing: Theme.space1
+
+                                Repeater {
+                                    model: ["29", "59", "119", "237", "474",
+                                            "947", "1.9k", "3.8k", "7.5k", "15k"]
+                                    delegate: ColumnLayout {
+                                        id: bandColumn
+                                        required property int index
+                                        required property string modelData
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 56
+                                        spacing: Theme.space1
+
+                                        Text {
+                                            Layout.alignment: Qt.AlignHCenter
+                                            text: root.player.equalizerBandGains[bandColumn.index].toFixed(1)
+                                                  + qsTr(" dB")
+                                            color: root.foregroundColor
+                                            font.pixelSize: Theme.typeCaption
+                                        }
+                                        Controls.Slider {
+                                            id: bandSlider
+                                            Layout.alignment: Qt.AlignHCenter
+                                            Layout.fillHeight: true
+                                            Layout.preferredWidth: 42
+                                            orientation: Qt.Vertical
+                                            enabled: root.player.equalizerAvailable
+                                                     && root.player.equalizerEnabled
+                                            from: -12
+                                            to: 12
+                                            stepSize: 0.5
+                                            value: root.player.equalizerBandGains[bandColumn.index]
+                                            Accessible.name: qsTr("%1 Hz bandı").arg(bandColumn.modelData)
+                                            onMoved: root.player.setEqualizerBandGain(
+                                                bandColumn.index, value)
+                                        }
+                                        Text {
+                                            Layout.alignment: Qt.AlignHCenter
+                                            text: bandColumn.modelData + qsTr(" Hz")
+                                            color: root.mutedColor
+                                            font.pixelSize: Theme.typeCaption
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        Layout.fillWidth: true
                         implicitHeight: diagnosticColumn.implicitHeight + Theme.space4 * 2
                         radius: Theme.radiusMedium
                         color: Qt.rgba(1, 1, 1, 0.045)
@@ -309,6 +505,19 @@ Item {
                             Text {
                                 Layout.fillWidth: true
                                 text: root.player.replayGainDescription
+                                color: root.foregroundColor
+                                font.pixelSize: Theme.typeBody
+                                wrapMode: Text.Wrap
+                            }
+                            Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.divider }
+                            Text {
+                                text: qsTr("Equalizer")
+                                color: root.mutedColor
+                                font.pixelSize: Theme.typeCaption
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: root.player.equalizerDescription
                                 color: root.foregroundColor
                                 font.pixelSize: Theme.typeBody
                                 wrapMode: Text.Wrap

@@ -10,6 +10,7 @@ Rectangle {
     property url source
     property color accentColor: "#78d7ff"
     property int imageBudget: 512
+    readonly property int requestedImageSize: Math.min(imageBudget, Math.max(64, width * 1.5))
 
     radius: Theme.radiusLarge
     clip: true
@@ -21,8 +22,7 @@ Rectangle {
         id: coverImage
         anchors.fill: parent
         source: root.source
-        sourceSize.width: Math.min(root.imageBudget, Math.max(64, root.width * 1.5))
-        sourceSize.height: sourceSize.width
+        sourceSize: Qt.size(root.requestedImageSize, root.requestedImageSize)
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
         cache: true

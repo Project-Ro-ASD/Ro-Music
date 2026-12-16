@@ -253,8 +253,8 @@ WITH library_rows AS (
            media.id AS media_file_id,
            media.library_root_id,
            media.path,
-           recording.title,
-           COALESCE((
+           COALESCE(NULLIF(chosen.title, ''), recording.title) AS title,
+           COALESCE(NULLIF(chosen.artist, ''), (
                SELECT group_concat(piece, '') FROM (
                    SELECT artist.name || item.join_phrase AS piece
                    FROM artist_credit_items item
@@ -263,7 +263,7 @@ WITH library_rows AS (
                    ORDER BY item.position
                )
            ), 'Bilinmeyen sanatçı') AS artist,
-           COALESCE(album.title, '') AS album,
+           COALESCE(NULLIF(chosen.album, ''), album.title, '') AS album,
            COALESCE(recording.duration_us, media.duration_us, 0) AS duration_us,
            COALESCE(media.artwork_url, '') AS artwork_url,
            favorite.recording_id IS NOT NULL AS favorite,
@@ -280,6 +280,8 @@ WITH library_rows AS (
     JOIN library_roots root ON root.id=media.library_root_id AND root.enabled=1
     JOIN recordings recording ON recording.id=media.recording_id
     LEFT JOIN albums album ON album.id=recording.album_id
+    LEFT JOIN metadata_selections selection ON selection.recording_id=recording.id
+    LEFT JOIN metadata_candidates chosen ON chosen.id=selection.candidate_id
     LEFT JOIN favorites favorite ON favorite.recording_id=recording.id
     LEFT JOIN recording_stats stats ON stats.recording_id=recording.id
     WHERE media.available=1
@@ -670,31 +672,48 @@ LIMIT CASE WHEN ?>0 THEN ? ELSE -1 END;
 QMap<QString, int> LibraryRepository::collectionCounts(LibraryCollectionKind kind)
 {
     m_lastError.clear();
-    const char *sql = nullptr;
+    QByteArray sql;
     switch(kind) {
     case LibraryCollectionKind::Album:
         sql = R"SQL(
-SELECT album.title, count(DISTINCT recording.id)
-FROM albums album
-JOIN recordings recording ON recording.album_id=album.id
+SELECT COALESCE(NULLIF(chosen.album, ''), album.title) AS name,
+       count(DISTINCT recording.id)
+FROM recordings recording
+LEFT JOIN albums album ON recording.album_id=album.id
+LEFT JOIN metadata_selections selection ON selection.recording_id=recording.id
+LEFT JOIN metadata_candidates chosen ON chosen.id=selection.candidate_id
 JOIN media_files media ON media.recording_id=recording.id AND media.available=1
 JOIN library_roots root ON root.id=media.library_root_id AND root.enabled=1
-WHERE length(trim(album.title))>0
-GROUP BY album.title COLLATE NOCASE
-ORDER BY album.title COLLATE NOCASE;
+WHERE length(trim(COALESCE(NULLIF(chosen.album, ''), album.title, '')))>0
+GROUP BY name COLLATE NOCASE
+ORDER BY name COLLATE NOCASE;
 )SQL";
         break;
     case LibraryCollectionKind::Artist:
         sql = R"SQL(
-SELECT artist.name, count(DISTINCT recording.id)
-FROM artists artist
-JOIN artist_credit_items item ON item.artist_id=artist.id
-JOIN recordings recording ON recording.artist_credit_id=item.artist_credit_id
-JOIN media_files media ON media.recording_id=recording.id AND media.available=1
-JOIN library_roots root ON root.id=media.library_root_id AND root.enabled=1
-WHERE length(trim(artist.name))>0
-GROUP BY artist.id
-ORDER BY artist.name COLLATE NOCASE;
+WITH collection_artists(name, recording_id) AS (
+    SELECT chosen.artist, recording.id
+    FROM recordings recording
+    JOIN metadata_selections selection ON selection.recording_id=recording.id
+    JOIN metadata_candidates chosen ON chosen.id=selection.candidate_id
+    JOIN media_files media ON media.recording_id=recording.id AND media.available=1
+    JOIN library_roots root ON root.id=media.library_root_id AND root.enabled=1
+    WHERE length(trim(chosen.artist))>0
+    UNION
+    SELECT artist.name, recording.id
+    FROM artists artist
+    JOIN artist_credit_items item ON item.artist_id=artist.id
+    JOIN recordings recording ON recording.artist_credit_id=item.artist_credit_id
+    LEFT JOIN metadata_selections selection ON selection.recording_id=recording.id
+    LEFT JOIN metadata_candidates chosen ON chosen.id=selection.candidate_id
+    JOIN media_files media ON media.recording_id=recording.id AND media.available=1
+    JOIN library_roots root ON root.id=media.library_root_id AND root.enabled=1
+    WHERE length(trim(artist.name))>0 AND length(trim(COALESCE(chosen.artist, '')))=0
+)
+SELECT name, count(DISTINCT recording_id)
+FROM collection_artists
+GROUP BY name COLLATE NOCASE
+ORDER BY name COLLATE NOCASE;
 )SQL";
         break;
     case LibraryCollectionKind::Genre:
@@ -712,7 +731,7 @@ ORDER BY genre.name COLLATE NOCASE;
         break;
     }
 
-    Statement query(m_database.handle(), sql);
+    Statement query(m_database.handle(), sql.constData());
     if(!query.isValid()) {
         setDatabaseError(QStringLiteral("Koleksiyon sayıları sorgusu hazırlanamadı"));
         return {};
@@ -728,6 +747,209 @@ ORDER BY genre.name COLLATE NOCASE;
         return {};
     }
     return result;
+}
+
+QVector<MetadataCandidate> LibraryRepository::metadataCandidates(qint64 recordingId,
+                                                                 const QString &provider)
+{
+    m_lastError.clear();
+    QVector<MetadataCandidate> result;
+    QByteArray sql = R"SQL(
+SELECT candidate.id,candidate.recording_id,candidate.provider,candidate.provider_item_id,
+       candidate.recording_mbid,candidate.release_mbid,candidate.title,candidate.artist,
+       candidate.album,candidate.version_info,COALESCE(candidate.duration_us,0),candidate.provider_score,
+       candidate.fetched_at
+FROM metadata_candidates candidate
+WHERE candidate.recording_id=?
+)SQL";
+    if(!provider.trimmed().isEmpty()) {
+        sql += R"SQL(
+  AND (candidate.provider=? OR candidate.id=(
+      SELECT selection.candidate_id FROM metadata_selections selection
+      WHERE selection.recording_id=candidate.recording_id))
+)SQL";
+    }
+    sql += R"SQL(
+ORDER BY candidate.provider_score DESC,candidate.title COLLATE NOCASE,
+         candidate.album COLLATE NOCASE;
+)SQL";
+    Statement query(m_database.handle(), sql.constData());
+    query.bind(1, recordingId);
+    if(!provider.trimmed().isEmpty()) {
+        query.bind(2, provider);
+    }
+    int step = SQLITE_ROW;
+    while((step = sqlite3_step(query.get())) == SQLITE_ROW) {
+        MetadataCandidate candidate;
+        candidate.id = sqlite3_column_int64(query.get(), 0);
+        candidate.recordingId = sqlite3_column_int64(query.get(), 1);
+        candidate.provider = textColumn(query.get(), 2);
+        candidate.providerItemId = textColumn(query.get(), 3);
+        candidate.recordingMbid = textColumn(query.get(), 4);
+        candidate.releaseMbid = textColumn(query.get(), 5);
+        candidate.title = textColumn(query.get(), 6);
+        candidate.artist = textColumn(query.get(), 7);
+        candidate.album = textColumn(query.get(), 8);
+        candidate.versionInfo = textColumn(query.get(), 9);
+        candidate.durationUs = sqlite3_column_int64(query.get(), 10);
+        candidate.providerScore = sqlite3_column_int(query.get(), 11);
+        candidate.fetchedAt = sqlite3_column_int64(query.get(), 12);
+        result.append(candidate);
+    }
+    if(step != SQLITE_DONE) {
+        setDatabaseError(QStringLiteral("Metadata adayları okunamadı"));
+    }
+    return result;
+}
+
+bool LibraryRepository::metadataCacheFresh(qint64 recordingId, const QString &provider,
+                                           qint64 maximumAgeSeconds)
+{
+    m_lastError.clear();
+    Statement query(m_database.handle(), R"SQL(
+SELECT fetched_at >= unixepoch()-? FROM metadata_search_cache
+WHERE recording_id=? AND provider=?;
+)SQL");
+    query.bind(1, std::max<qint64>(0, maximumAgeSeconds));
+    query.bind(2, recordingId);
+    query.bind(3, provider);
+    return sqlite3_step(query.get()) == SQLITE_ROW && sqlite3_column_int(query.get(), 0) != 0;
+}
+
+bool LibraryRepository::storeMetadataCandidates(qint64 recordingId, const QString &provider,
+                                                const QString &queryTitle,
+                                                const QString &queryArtist,
+                                                const QList<MetadataCandidate> &candidates)
+{
+    m_lastError.clear();
+    if(recordingId <= 0 || provider.trimmed().isEmpty()) {
+        m_lastError = QStringLiteral("Metadata önbelleği için geçersiz kayıt veya sağlayıcı.");
+        return false;
+    }
+    if(!beginTransaction()) {
+        return false;
+    }
+    Statement removeOld(m_database.handle(), R"SQL(
+DELETE FROM metadata_candidates
+WHERE recording_id=? AND provider=?
+  AND id NOT IN (SELECT candidate_id FROM metadata_selections WHERE recording_id=?);
+)SQL");
+    removeOld.bind(1, recordingId);
+    removeOld.bind(2, provider);
+    removeOld.bind(3, recordingId);
+    if(!execute(removeOld.get())) {
+        setDatabaseError(QStringLiteral("Eski metadata adayları temizlenemedi"));
+        rollbackTransaction();
+        return false;
+    }
+
+    for(const MetadataCandidate &candidate : candidates) {
+        if(candidate.providerItemId.trimmed().isEmpty() || candidate.title.trimmed().isEmpty()) {
+            continue;
+        }
+        Statement insert(m_database.handle(), R"SQL(
+INSERT INTO metadata_candidates(
+    recording_id,provider,provider_item_id,recording_mbid,release_mbid,title,artist,
+    album,version_info,duration_us,provider_score,fetched_at)
+VALUES(?,?,?,?,?,?,?,?,?,?,?,unixepoch())
+ON CONFLICT(recording_id,provider,provider_item_id) DO UPDATE SET
+    recording_mbid=excluded.recording_mbid,
+    release_mbid=excluded.release_mbid,
+    title=excluded.title,
+    artist=excluded.artist,
+    album=excluded.album,
+    version_info=excluded.version_info,
+    duration_us=excluded.duration_us,
+    provider_score=excluded.provider_score,
+    fetched_at=unixepoch();
+)SQL");
+        insert.bind(1, recordingId);
+        insert.bind(2, provider);
+        insert.bind(3, candidate.providerItemId);
+        insert.bind(4, candidate.recordingMbid);
+        insert.bind(5, candidate.releaseMbid);
+        insert.bind(6, candidate.title);
+        insert.bind(7, candidate.artist);
+        insert.bind(8, candidate.album);
+        insert.bind(9, candidate.versionInfo);
+        insert.bind(10, std::max<qint64>(0, candidate.durationUs));
+        insert.bind(11, std::clamp(candidate.providerScore, 0, 100));
+        if(!execute(insert.get())) {
+            setDatabaseError(QStringLiteral("Metadata adayı saklanamadı"));
+            rollbackTransaction();
+            return false;
+        }
+    }
+
+    Statement cache(m_database.handle(), R"SQL(
+INSERT INTO metadata_search_cache(
+    recording_id,provider,query_title,query_artist,result_count,fetched_at)
+VALUES(?,?,?,?,?,unixepoch())
+ON CONFLICT(recording_id,provider) DO UPDATE SET
+    query_title=excluded.query_title,
+    query_artist=excluded.query_artist,
+    result_count=excluded.result_count,
+    fetched_at=unixepoch();
+)SQL");
+    cache.bind(1, recordingId);
+    cache.bind(2, provider);
+    cache.bind(3, queryTitle);
+    cache.bind(4, queryArtist);
+    cache.bind(5, candidates.size());
+    if(!execute(cache.get())) {
+        setDatabaseError(QStringLiteral("Metadata önbelleği güncellenemedi"));
+        rollbackTransaction();
+        return false;
+    }
+    if(!commitTransaction()) {
+        rollbackTransaction();
+        return false;
+    }
+    return true;
+}
+
+qint64 LibraryRepository::selectedMetadataCandidateId(qint64 recordingId)
+{
+    m_lastError.clear();
+    Statement query(m_database.handle(),
+                    "SELECT candidate_id FROM metadata_selections WHERE recording_id=?;");
+    query.bind(1, recordingId);
+    return sqlite3_step(query.get()) == SQLITE_ROW
+        ? sqlite3_column_int64(query.get(), 0) : -1;
+}
+
+bool LibraryRepository::selectMetadataCandidate(qint64 recordingId, qint64 candidateId)
+{
+    m_lastError.clear();
+    Statement select(m_database.handle(), R"SQL(
+INSERT INTO metadata_selections(recording_id,candidate_id,selected_at)
+SELECT ?,id,unixepoch() FROM metadata_candidates
+WHERE id=? AND recording_id=?
+ON CONFLICT(recording_id) DO UPDATE SET
+    candidate_id=excluded.candidate_id,
+    selected_at=unixepoch();
+)SQL");
+    select.bind(1, recordingId);
+    select.bind(2, candidateId);
+    select.bind(3, recordingId);
+    if(!execute(select.get()) || sqlite3_changes(m_database.handle()) != 1) {
+        m_lastError = QStringLiteral("Seçilen metadata adayı bu parçaya ait değil.");
+        return false;
+    }
+    return true;
+}
+
+bool LibraryRepository::clearMetadataSelection(qint64 recordingId)
+{
+    m_lastError.clear();
+    Statement clear(m_database.handle(),
+                    "DELETE FROM metadata_selections WHERE recording_id=?;");
+    clear.bind(1, recordingId);
+    if(!execute(clear.get())) {
+        setDatabaseError(QStringLiteral("Metadata seçimi kaldırılamadı"));
+        return false;
+    }
+    return true;
 }
 
 bool LibraryRepository::setFavorite(qint64 recordingId, bool favorite)

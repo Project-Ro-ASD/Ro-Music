@@ -17,6 +17,8 @@
 namespace RoMusic {
 namespace {
 
+const QString MusicBrainzSearchProvider = QStringLiteral("musicbrainz-search-v4");
+
 QVariantMap playlistTrackValue(const LibraryTrackRecord &record, int position)
 {
     return {{QStringLiteral("position"), position},
@@ -43,6 +45,7 @@ LibraryController::LibraryController(PlaybackController *player, QueueModel *que
     , m_repository(m_database)
     , m_model(&m_repository, this)
     , m_scanner(m_database.databasePath(), this)
+    , m_musicBrainz(nullptr)
     , m_albums(this)
     , m_artists(this)
     , m_genres(this)
@@ -71,6 +74,30 @@ LibraryController::LibraryController(PlaybackController *player, QueueModel *que
         emit statusMessageChanged();
     });
     connect(&m_model, &LibraryModel::errorOccurred, this, &LibraryController::setError);
+    connect(&m_musicBrainz, &MusicBrainzProvider::busyChanged,
+            this, &LibraryController::metadataChanged);
+    connect(&m_musicBrainz, &MusicBrainzProvider::searchSucceeded, this,
+            [this](qint64 recordingId, const QString &queryTitle,
+                   const QString &queryArtist,
+                   const QList<MetadataCandidate> &candidates) {
+        if(!m_repository.storeMetadataCandidates(recordingId, MusicBrainzSearchProvider,
+                                                 queryTitle, queryArtist, candidates)) {
+            m_metadataStatusMessage = m_repository.lastError();
+        } else if(recordingId == m_metadataRecordingId) {
+            refreshMetadataSuggestions();
+            m_metadataStatusMessage = candidates.isEmpty()
+                ? QStringLiteral("MusicBrainz eşleşmesi bulunamadı.")
+                : QStringLiteral("MusicBrainz'den %1 öneri alındı.").arg(candidates.size());
+        }
+        emit metadataChanged();
+    });
+    connect(&m_musicBrainz, &MusicBrainzProvider::searchFailed, this,
+            [this](qint64 recordingId, const QString &message) {
+        if(recordingId == m_metadataRecordingId) {
+            m_metadataStatusMessage = message;
+            emit metadataChanged();
+        }
+    });
     connect(m_player, &PlaybackController::currentTrackChanged, this, [this] {
         m_currentPlaybackCounted = false;
         countCurrentPlaybackIfNeeded();
@@ -102,6 +129,9 @@ QVariantList LibraryController::playlistCovers() const
             QStringLiteral("waveform"), QStringLiteral("speaker"), QStringLiteral("trumpet")};
 }
 QVariantList LibraryController::roots() const { return m_roots; }
+bool LibraryController::metadataSearching() const { return m_musicBrainz.busy(); }
+QVariantList LibraryController::metadataSuggestions() const { return m_metadataSuggestions; }
+QString LibraryController::metadataStatusMessage() const { return m_metadataStatusMessage; }
 
 void LibraryController::initialize()
 {
@@ -483,7 +513,8 @@ QVector<LibraryTrackRecord> LibraryController::recordsForCollection(const QStrin
     for(const LibraryTrackRecord &record : all) {
         const bool matches = (kind == QStringLiteral("album") && record.track.album == name)
             || (kind == QStringLiteral("artist")
-                && record.track.artists.contains(name, Qt::CaseInsensitive))
+                && (record.track.artist.compare(name, Qt::CaseInsensitive) == 0
+                    || record.track.artists.contains(name, Qt::CaseInsensitive)))
             || (kind == QStringLiteral("genre")
                 && record.track.genres.contains(name, Qt::CaseInsensitive));
         if(matches) {
@@ -541,6 +572,107 @@ bool LibraryController::saveQueueAsPlaylist(const QString &name)
     return true;
 }
 
+void LibraryController::searchMetadata(qint64 recordingId, bool forceRefresh)
+{
+    performMetadataSearch(recordingId, forceRefresh);
+}
+
+void LibraryController::searchMetadataWithTerms(qint64 recordingId,
+                                                const QString &title,
+                                                const QString &artist)
+{
+    performMetadataSearch(recordingId, true, title.trimmed(), artist.trimmed());
+}
+
+void LibraryController::performMetadataSearch(qint64 recordingId, bool forceRefresh,
+                                              const QString &overrideTitle,
+                                              const QString &overrideArtist)
+{
+    if(!m_ready) {
+        return;
+    }
+    const auto record = std::find_if(m_model.records().cbegin(), m_model.records().cend(),
+                                     [recordingId](const LibraryTrackRecord &candidate) {
+        return candidate.recordingId == recordingId;
+    });
+    if(record == m_model.records().cend()) {
+        m_metadataStatusMessage = QStringLiteral("Metadata aranacak parça artık bulunamıyor.");
+        emit metadataChanged();
+        return;
+    }
+
+    m_metadataRecordingId = recordingId;
+    refreshMetadataSuggestions();
+    constexpr qint64 SevenDaysInSeconds = 7 * 24 * 60 * 60;
+    if(!forceRefresh
+       && m_repository.metadataCacheFresh(recordingId, MusicBrainzSearchProvider,
+                                          SevenDaysInSeconds)) {
+        m_metadataStatusMessage = m_metadataSuggestions.isEmpty()
+            ? QStringLiteral("Taze önbellekte eşleşme bulunmuyor.")
+            : QStringLiteral("MusicBrainz önerileri önbellekten gösteriliyor.");
+        emit metadataChanged();
+        return;
+    }
+
+    const QString searchTitle = overrideTitle.isEmpty()
+        ? record->track.title : overrideTitle;
+    const QString searchArtist = overrideTitle.isEmpty() && overrideArtist.isEmpty()
+        ? record->track.artist : overrideArtist;
+    if(searchTitle.trimmed().isEmpty()) {
+        m_metadataStatusMessage = QStringLiteral("Arama başlığı boş olamaz.");
+        emit metadataChanged();
+        return;
+    }
+    if(!overrideTitle.isEmpty() || !overrideArtist.isEmpty()) {
+        m_metadataSuggestions.clear();
+    }
+    m_metadataStatusMessage = QStringLiteral("MusicBrainz kontrollü alternatiflerle aranıyor…");
+    emit metadataChanged();
+    m_musicBrainz.search(recordingId, searchTitle, searchArtist,
+                         record->track.durationUs);
+}
+
+void LibraryController::cancelMetadataSearch()
+{
+    m_musicBrainz.cancel();
+    m_metadataStatusMessage = QStringLiteral("MusicBrainz araması iptal edildi.");
+    emit metadataChanged();
+}
+
+bool LibraryController::acceptMetadataSuggestion(int index)
+{
+    if(index < 0 || index >= m_metadataSuggestions.size() || m_metadataRecordingId <= 0) {
+        return false;
+    }
+    const qint64 candidateId = m_metadataSuggestions.at(index).toMap()
+                                   .value(QStringLiteral("id")).toLongLong();
+    if(!m_repository.selectMetadataCandidate(m_metadataRecordingId, candidateId)) {
+        m_metadataStatusMessage = m_repository.lastError();
+        emit metadataChanged();
+        return false;
+    }
+    refresh();
+    refreshMetadataSuggestions();
+    m_metadataStatusMessage = QStringLiteral("MusicBrainz önerisi yalnız Ro-Music içinde uygulandı.");
+    emit metadataChanged();
+    return true;
+}
+
+bool LibraryController::clearMetadataSelection(qint64 recordingId)
+{
+    if(recordingId <= 0 || !m_repository.clearMetadataSelection(recordingId)) {
+        m_metadataStatusMessage = m_repository.lastError();
+        emit metadataChanged();
+        return false;
+    }
+    m_metadataRecordingId = recordingId;
+    refresh();
+    refreshMetadataSuggestions();
+    m_metadataStatusMessage = QStringLiteral("Yerel dosya metadata'sına dönüldü.");
+    emit metadataChanged();
+    return true;
+}
+
 void LibraryController::savePlaybackState()
 {
     if(!m_ready) {
@@ -589,6 +721,65 @@ void LibraryController::refreshCollections()
                                    {QStringLiteral("enabled"), root.enabled}});
     }
     emit collectionsChanged();
+}
+
+void LibraryController::refreshMetadataSuggestions()
+{
+    m_metadataSuggestions.clear();
+    if(m_metadataRecordingId <= 0) {
+        return;
+    }
+    qint64 localDurationUs = 0;
+    QString localTitle;
+    QString localArtist;
+    const auto record = std::find_if(m_model.records().cbegin(), m_model.records().cend(),
+                                     [this](const LibraryTrackRecord &candidate) {
+        return candidate.recordingId == m_metadataRecordingId;
+    });
+    if(record != m_model.records().cend()) {
+        localDurationUs = record->track.durationUs;
+        localTitle = record->track.title;
+        localArtist = record->track.artist;
+    }
+    const qint64 selectedId = m_repository.selectedMetadataCandidateId(m_metadataRecordingId);
+    QVariantList suggestions;
+    for(const MetadataCandidate &candidate :
+        m_repository.metadataCandidates(m_metadataRecordingId, MusicBrainzSearchProvider)) {
+        const qint64 durationDifferenceMs = candidate.durationUs > 0 && localDurationUs > 0
+            ? qAbs(candidate.durationUs - localDurationUs) / 1000 : -1;
+        const MetadataMatchAssessment assessment = MetadataMatcher::assess(
+            localTitle, localArtist, localDurationUs, candidate);
+        suggestions.append(QVariantMap{
+            {QStringLiteral("id"), candidate.id},
+            {QStringLiteral("title"), candidate.title},
+            {QStringLiteral("artist"), candidate.artist},
+            {QStringLiteral("album"), candidate.album},
+            {QStringLiteral("versionInfo"), candidate.versionInfo},
+            {QStringLiteral("providerScore"), candidate.providerScore},
+            {QStringLiteral("localScore"), assessment.totalScore},
+            {QStringLiteral("confidenceLabel"), assessment.confidenceLabel},
+            {QStringLiteral("titleScore"), assessment.titleScore},
+            {QStringLiteral("artistScore"), assessment.artistScore},
+            {QStringLiteral("durationScore"), assessment.durationScore},
+            {QStringLiteral("versionScore"), assessment.versionScore},
+            {QStringLiteral("durationDifferenceMs"), durationDifferenceMs},
+            {QStringLiteral("recordingMbid"), candidate.recordingMbid},
+            {QStringLiteral("releaseMbid"), candidate.releaseMbid},
+            {QStringLiteral("selected"), candidate.id == selectedId},
+        });
+    }
+    std::sort(suggestions.begin(), suggestions.end(), [](const QVariant &left,
+                                                         const QVariant &right) {
+        const QVariantMap leftMap = left.toMap();
+        const QVariantMap rightMap = right.toMap();
+        const int localDifference = rightMap.value(QStringLiteral("localScore")).toInt()
+            - leftMap.value(QStringLiteral("localScore")).toInt();
+        return localDifference != 0
+            ? localDifference < 0
+            : leftMap.value(QStringLiteral("providerScore")).toInt()
+                > rightMap.value(QStringLiteral("providerScore")).toInt();
+    });
+    m_metadataSuggestions = suggestions;
 }
 
 QString LibraryController::recommendedPlaylistCover(

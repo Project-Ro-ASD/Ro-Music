@@ -6,6 +6,7 @@
 #include "library/LibraryModel.h"
 #include "library/LibraryRepository.h"
 #include "library/LibraryScanner.h"
+#include "metadata/MusicBrainzProvider.h"
 
 #include <QObject>
 #include <QVariantList>
@@ -29,6 +30,9 @@ class LibraryController final : public QObject
     Q_PROPERTY(QVariantList playlists READ playlists NOTIFY collectionsChanged)
     Q_PROPERTY(QVariantList playlistCovers READ playlistCovers CONSTANT)
     Q_PROPERTY(QVariantList roots READ roots NOTIFY collectionsChanged)
+    Q_PROPERTY(bool metadataSearching READ metadataSearching NOTIFY metadataChanged)
+    Q_PROPERTY(QVariantList metadataSuggestions READ metadataSuggestions NOTIFY metadataChanged)
+    Q_PROPERTY(QString metadataStatusMessage READ metadataStatusMessage NOTIFY metadataChanged)
 
 public:
     explicit LibraryController(PlaybackController *player, QueueModel *queue,
@@ -47,6 +51,9 @@ public:
     QVariantList playlists() const;
     QVariantList playlistCovers() const;
     QVariantList roots() const;
+    bool metadataSearching() const;
+    QVariantList metadataSuggestions() const;
+    QString metadataStatusMessage() const;
 
     Q_INVOKABLE bool addLibraryFolder(const QUrl &folder);
     Q_INVOKABLE bool addLibraryFolders(const QList<QUrl> &folders);
@@ -80,6 +87,13 @@ public:
     Q_INVOKABLE bool shufflePlaylist(qint64 playlistId);
     Q_INVOKABLE bool setPlaylistCover(qint64 playlistId, const QString &coverKey);
     Q_INVOKABLE bool saveQueueAsPlaylist(const QString &name);
+    Q_INVOKABLE void searchMetadata(qint64 recordingId, bool forceRefresh = false);
+    Q_INVOKABLE void searchMetadataWithTerms(qint64 recordingId,
+                                              const QString &title,
+                                              const QString &artist);
+    Q_INVOKABLE void cancelMetadataSearch();
+    Q_INVOKABLE bool acceptMetadataSuggestion(int index);
+    Q_INVOKABLE bool clearMetadataSelection(qint64 recordingId);
     Q_INVOKABLE void savePlaybackState();
 
 signals:
@@ -88,11 +102,16 @@ signals:
     void statusMessageChanged();
     void errorMessageChanged();
     void collectionsChanged();
+    void metadataChanged();
 
 private:
     void initialize();
     void updateScannerConfiguration();
     void refreshCollections();
+    void refreshMetadataSuggestions();
+    void performMetadataSearch(qint64 recordingId, bool forceRefresh,
+                               const QString &overrideTitle = {},
+                               const QString &overrideArtist = {});
     void setError(const QString &message);
     bool playRecords(const QVector<LibraryTrackRecord> &records, int startIndex = 0);
     QVector<LibraryTrackRecord> recordsForCollection(const QString &kind,
@@ -108,11 +127,15 @@ private:
     LibraryRepository m_repository;
     LibraryModel m_model;
     LibraryScanner m_scanner;
+    MusicBrainzProvider m_musicBrainz;
     CollectionListModel m_albums;
     CollectionListModel m_artists;
     CollectionListModel m_genres;
     QVariantList m_playlists;
     QVariantList m_roots;
+    QVariantList m_metadataSuggestions;
+    QString m_metadataStatusMessage;
+    qint64 m_metadataRecordingId = -1;
     QString m_statusMessage;
     QString m_errorMessage;
     bool m_ready = false;

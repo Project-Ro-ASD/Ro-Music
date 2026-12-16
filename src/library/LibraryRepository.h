@@ -2,9 +2,11 @@
 #pragma once
 
 #include "library/Track.h"
+#include "metadata/MetadataCandidate.h"
 
-#include <QSet>
+#include <QList>
 #include <QMap>
+#include <QSet>
 #include <QStringList>
 #include <QVector>
 
@@ -79,6 +81,16 @@ public:
     QVector<LibraryTrackRecord> tracks(const QString &search = {}, bool favoritesOnly = false,
                                        int limit = 0, const QString &sortMode = {});
     QMap<QString, int> collectionCounts(LibraryCollectionKind kind);
+    QVector<MetadataCandidate> metadataCandidates(qint64 recordingId,
+                                                  const QString &provider = {});
+    bool metadataCacheFresh(qint64 recordingId, const QString &provider,
+                            qint64 maximumAgeSeconds);
+    bool storeMetadataCandidates(qint64 recordingId, const QString &provider,
+                                 const QString &queryTitle, const QString &queryArtist,
+                                 const QList<MetadataCandidate> &candidates);
+    qint64 selectedMetadataCandidateId(qint64 recordingId);
+    bool selectMetadataCandidate(qint64 recordingId, qint64 candidateId);
+    bool clearMetadataSelection(qint64 recordingId);
     bool setFavorite(qint64 recordingId, bool favorite);
     bool markPlayed(qint64 recordingId, qint64 playedAt = 0);
 

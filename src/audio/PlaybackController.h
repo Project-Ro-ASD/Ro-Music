@@ -8,8 +8,10 @@
 #include <QMutex>
 #include <QTimer>
 #include <QUrl>
+#include <QVariantList>
 #include <QVariantMap>
 
+#include <array>
 #include <atomic>
 
 typedef struct _GstElement GstElement;
@@ -49,6 +51,15 @@ class PlaybackController final : public QObject
     Q_PROPERTY(int replayGainMode READ replayGainMode NOTIFY replayGainModeChanged)
     Q_PROPERTY(bool replayGainAvailable READ replayGainAvailable CONSTANT)
     Q_PROPERTY(QString replayGainDescription READ replayGainDescription NOTIFY audioDiagnosticsChanged)
+    Q_PROPERTY(bool equalizerAvailable READ equalizerAvailable CONSTANT)
+    Q_PROPERTY(bool equalizerEnabled READ equalizerEnabled NOTIFY equalizerChanged)
+    Q_PROPERTY(int equalizerPreset READ equalizerPreset NOTIFY equalizerChanged)
+    Q_PROPERTY(QVariantList equalizerBandGains READ equalizerBandGains NOTIFY equalizerChanged)
+    Q_PROPERTY(QString equalizerDescription READ equalizerDescription NOTIFY audioDiagnosticsChanged)
+    Q_PROPERTY(bool crossfadeAvailable READ crossfadeAvailable CONSTANT)
+    Q_PROPERTY(int crossfadeMode READ crossfadeMode NOTIFY crossfadeSettingsChanged)
+    Q_PROPERTY(int crossfadeDurationSeconds READ crossfadeDurationSeconds NOTIFY crossfadeSettingsChanged)
+    Q_PROPERTY(bool crossfadeActive READ crossfadeActive NOTIFY crossfadeActiveChanged)
 
 public:
     enum RepeatMode {
@@ -64,6 +75,26 @@ public:
         ReplayGainAlbum = 2,
     };
     Q_ENUM(ReplayGainMode)
+
+    enum EqualizerPreset {
+        EqualizerFlat = 0,
+        EqualizerBass = 1,
+        EqualizerTreble = 2,
+        EqualizerVocal = 3,
+        EqualizerRock = 4,
+        EqualizerElectronic = 5,
+        EqualizerClassical = 6,
+        EqualizerCustom = 7,
+    };
+    Q_ENUM(EqualizerPreset)
+
+    enum CrossfadeMode {
+        CrossfadeOff = 0,
+        CrossfadeAutomatic = 1,
+        CrossfadeManual = 2,
+        CrossfadeAutomaticAndManual = 3,
+    };
+    Q_ENUM(CrossfadeMode)
 
     enum class State {
         Idle,
@@ -113,6 +144,25 @@ public:
     bool replayGainAvailable() const;
     QString replayGainDescription() const;
     Q_INVOKABLE bool setReplayGainMode(int mode);
+    bool equalizerAvailable() const;
+    bool equalizerEnabled() const;
+    int equalizerPreset() const;
+    QVariantList equalizerBandGains() const;
+    QString equalizerDescription() const;
+    Q_INVOKABLE bool setEqualizerEnabled(bool enabled);
+    Q_INVOKABLE bool setEqualizerPreset(int preset);
+    Q_INVOKABLE bool setEqualizerBandGain(int band, double gainDb);
+    void setEqualizerSettings(bool enabled, int preset, const QVariantList &bandGains);
+    bool crossfadeAvailable() const;
+    int crossfadeMode() const;
+    int crossfadeDurationSeconds() const;
+    bool crossfadeActive() const;
+    // Number of buffers the final audio sink has actually rendered. Used by
+    // diagnostics/tests to prove samples reach the output, not just the clock.
+    quint64 renderedOutputBufferCount() const;
+    Q_INVOKABLE bool setCrossfadeMode(int mode);
+    Q_INVOKABLE void setCrossfadeDurationSeconds(int seconds);
+    void setCrossfadeSettings(int mode, int durationSeconds);
 
     Q_INVOKABLE void addFiles(const QList<QUrl> &urls, bool playNow = true);
     Q_INVOKABLE void play();
@@ -152,14 +202,38 @@ signals:
     void audioOutputDeviceChanged();
     void audioDiagnosticsChanged();
     void replayGainModeChanged();
+    void equalizerChanged();
+    void crossfadeSettingsChanged();
+    void crossfadeActiveChanged();
     void seeked(qint64 positionUs);
     void seekFinished(qint64 requestedMs, qint64 actualMs, bool success);
     void raiseRequested();
 
 private:
     static void aboutToFinish(GstElement *playbin, PlaybackController *self);
-    static GstElement *createAudioFilter(ReplayGainMode mode);
+    static GstElement *createAudioFilter(ReplayGainMode mode, bool equalizerAvailable,
+                                         bool equalizerEnabled,
+                                         const std::array<double, 10> &equalizerGains,
+                                         double crossfadeGain = 1.0);
+    static std::array<double, 10> equalizerPresetGains(EqualizerPreset preset);
+    bool applyEqualizerToFilter();
+    bool applyEqualizerToFilter(GstElement *playbin);
     GstElement *createAudioSink(const QString &deviceId) const;
+    GstElement *createDeckSink(int slot) const;
+    GstElement *createOutputPipeline(const QString &deviceId, GstBus **busOut) const;
+    void processOutputBus();
+    GstElement *createCrossfadeDeck(const QUrl &url, double initialGain, GstBus **busOut);
+    bool startCrossfade(int targetIndex, bool automatic);
+    void updateCrossfade();
+    void promoteCrossfadeIncoming();
+    void finishCrossfade();
+    void cancelCrossfade();
+    void processBus(GstBus *bus, bool outgoing);
+    bool scheduleCrossfadeGain(GstElement *playbin, double from, double to,
+                               qint64 durationMs, bool fromCurrentRunningTime);
+    static bool setCrossfadeGainImmediate(GstElement *playbin, double gain);
+    int nextQueueIndex() const;
+    void playIndexDirect(int index);
     bool applyAudioOutputDevice(const QString &deviceId, bool forceReload);
     void processBus();
     void handleMessage(GstMessage *message);
@@ -185,6 +259,12 @@ private:
     QueueModel *m_queue = nullptr;
     GstElement *m_playbin = nullptr;
     GstBus *m_bus = nullptr;
+    GstElement *m_outputPipeline = nullptr;
+    GstBus *m_outputBus = nullptr;
+    GstElement *m_crossfadeIncoming = nullptr;
+    GstBus *m_crossfadeIncomingBus = nullptr;
+    GstElement *m_crossfadeOutgoing = nullptr;
+    GstBus *m_crossfadeOutgoingBus = nullptr;
     QTimer m_busTimer;
     qint64 m_positionMs = 0;
     qint64 m_durationMs = 0;
@@ -212,6 +292,9 @@ private:
     bool m_shuffleEnabled = false;
     RepeatMode m_repeatMode = RepeatOff;
     QString m_audioSinkFactory;
+    QString m_crossfadeChannelPrefix;
+    bool m_audioRouterAvailable = false;
+    int m_activeDeckSlot = 0;
     QString m_audioOutputDeviceId;
     QString m_audioCodec;
     QString m_audioOutputFormat;
@@ -225,10 +308,23 @@ private:
     bool m_resumeAfterSystemSleep = false;
     ReplayGainMode m_replayGainMode = ReplayGainOff;
     bool m_replayGainAvailable = false;
+    bool m_equalizerAvailable = false;
+    bool m_equalizerEnabled = false;
+    EqualizerPreset m_equalizerPreset = EqualizerFlat;
+    std::array<double, 10> m_equalizerGains{};
     bool m_trackReplayGainTagged = false;
     bool m_albumReplayGainTagged = false;
     bool m_trackR128Tagged = false;
     bool m_albumR128Tagged = false;
+    bool m_crossfadeAvailable = false;
+    CrossfadeMode m_crossfadeMode = CrossfadeOff;
+    int m_crossfadeDurationSeconds = 5;
+    bool m_crossfadeActive = false;
+    bool m_crossfadePromoted = false;
+    bool m_automaticCrossfadeSuppressed = false;
+    int m_crossfadeTargetIndex = -1;
+    qint64 m_crossfadeEffectiveDurationMs = 0;
+    qint64 m_lastObservedPositionMs = 0;
 };
 
 } // namespace RoMusic

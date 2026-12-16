@@ -26,6 +26,8 @@ Item {
     signal playlistCreateRequested(real recordingId)
     signal playlistAddRequested(real recordingId, real playlistId, string playlistName)
     signal playlistDeleteRequested(real playlistId, string playlistName)
+    signal metadataRequested(real recordingId, string title, string artist,
+                             string album, double durationMs)
 
     onSectionChanged: {
         libraryModel.favoritesOnly = section === 4
@@ -501,6 +503,16 @@ Item {
                     onClicked: root.openPlaylistMenu(playlistMenuButton, trackRow.recordingId)
                 }
                 RoIconButton {
+                    iconName: "edit-find"
+                    diameter: 36
+                    foregroundColor: root.mutedColor
+                    accentColor: root.accentColor
+                    Accessible.name: qsTr("Çevrimiçi metadata önerilerini bul")
+                    onClicked: root.metadataRequested(
+                        trackRow.recordingId, trackRow.title, trackRow.artist,
+                        trackRow.album, trackRow.durationMs)
+                }
+                RoIconButton {
                     iconName: "media-playback-start"
                     diameter: 38
                     prominent: true
@@ -530,16 +542,20 @@ Item {
             CollectionCard {
                 id: collectionCard
                 anchors.fill: parent
-                kind: GridView.view.objectName
+                kind: GridView.view ? GridView.view.objectName : ""
                 name: collectionDelegate.name
                 trackCount: collectionDelegate.trackCount
                 foregroundColor: root.foregroundColor
                 mutedColor: root.mutedColor
                 accentColor: root.accentColor
-                selected: GridView.view.currentIndex === collectionDelegate.index
+                selected: GridView.view
+                          ? GridView.view.currentIndex === collectionDelegate.index
+                          : false
                 onClicked: {
-                    GridView.view.currentIndex = collectionDelegate.index
-                    root.collectionOpened(collectionCard.kind, collectionCard.name)
+                    if (GridView.view) {
+                        GridView.view.currentIndex = collectionDelegate.index
+                        root.collectionOpened(collectionCard.kind, collectionCard.name)
+                    }
                 }
             }
         }

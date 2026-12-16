@@ -5,9 +5,12 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <sqlite3.h>
+
 using RoMusic::LibraryDatabase;
 using RoMusic::LibraryCollectionKind;
 using RoMusic::LibraryRepository;
+using RoMusic::MetadataCandidate;
 using RoMusic::Track;
 
 namespace {
@@ -36,6 +39,7 @@ private slots:
     void searchesFavoritesAndStatsWithUnicode();
     void persistsPlaylistsAndQueue();
     void preservesRecordingIdentityAcrossMetadataUpdates();
+    void storesAndRevertsMetadataSelections();
 };
 
 void LibraryRepositoryTest::managesRootsAndExclusions()
@@ -44,7 +48,8 @@ void LibraryRepositoryTest::managesRootsAndExclusions()
     QVERIFY(temporaryDirectory.isValid());
     QVERIFY(QDir().mkpath(temporaryDirectory.filePath(QStringLiteral("music/skip"))));
 
-    LibraryDatabase database(temporaryDirectory.filePath(QStringLiteral("library.sqlite3")));
+    const QString databasePath = temporaryDirectory.filePath(QStringLiteral("library.sqlite3"));
+    LibraryDatabase database(databasePath);
     QVERIFY2(database.open(), qPrintable(database.lastError()));
     LibraryRepository repository(database);
 
@@ -71,7 +76,8 @@ void LibraryRepositoryTest::scansIncrementallyAndKeepsUnavailableHistory()
     const QString rootPath = temporaryDirectory.filePath(QStringLiteral("music"));
     QVERIFY(QDir().mkpath(rootPath));
 
-    LibraryDatabase database(temporaryDirectory.filePath(QStringLiteral("library.sqlite3")));
+    const QString databasePath = temporaryDirectory.filePath(QStringLiteral("library.sqlite3"));
+    LibraryDatabase database(databasePath);
     QVERIFY(database.open());
     LibraryRepository repository(database);
     const qint64 rootId = repository.addLibraryRoot(rootPath);
@@ -248,6 +254,108 @@ void LibraryRepositoryTest::preservesRecordingIdentityAcrossMetadataUpdates()
     QCOMPARE(result.constFirst().recordingId, recordingId);
     QCOMPARE(result.constFirst().track.artist, QStringLiteral("Yeni Sanatçı"));
     QVERIFY(result.constFirst().favorite);
+}
+
+void LibraryRepositoryTest::storesAndRevertsMetadataSelections()
+{
+    QTemporaryDir temporaryDirectory;
+    QVERIFY(temporaryDirectory.isValid());
+    const QString rootPath = temporaryDirectory.filePath(QStringLiteral("music"));
+    QVERIFY(QDir().mkpath(rootPath));
+
+    const QString databasePath = temporaryDirectory.filePath(QStringLiteral("library.sqlite3"));
+    LibraryDatabase database(databasePath);
+    QVERIFY(database.open());
+    LibraryRepository repository(database);
+    const qint64 rootId = repository.addLibraryRoot(rootPath);
+    const qint64 generation = repository.beginScan(rootId);
+    const qint64 recordingId = repository.upsertScannedTrack(
+        rootId, makeTrack(rootPath + QStringLiteral("/song.flac"),
+                          QStringLiteral("Local Title"), QStringLiteral("Local Artist"),
+                          QStringLiteral("Local Album")),
+        100, 1000, generation);
+    QVERIFY(recordingId > 0);
+    QVERIFY(repository.finishScan(rootId, generation));
+
+    MetadataCandidate candidate;
+    candidate.recordingId = recordingId;
+    candidate.provider = QStringLiteral("musicbrainz");
+    candidate.providerItemId = QStringLiteral("recording:release");
+    candidate.recordingMbid = QStringLiteral("recording");
+    candidate.releaseMbid = QStringLiteral("release");
+    candidate.title = QStringLiteral("Online Title");
+    candidate.artist = QStringLiteral("Online Artist");
+    candidate.album = QStringLiteral("Online Album");
+    candidate.versionInfo = QStringLiteral("live, İstanbul");
+    candidate.durationUs = 181'000'000;
+    candidate.providerScore = 97;
+    QVERIFY(repository.storeMetadataCandidates(
+        recordingId, QStringLiteral("musicbrainz"), QStringLiteral("Local Title"),
+        QStringLiteral("Local Artist"), {candidate}));
+    QVERIFY(repository.metadataCacheFresh(recordingId, QStringLiteral("musicbrainz"), 60));
+    const auto candidates = repository.metadataCandidates(recordingId);
+    QCOMPARE(candidates.size(), 1);
+    QCOMPARE(candidates.constFirst().providerScore, 97);
+    QCOMPARE(candidates.constFirst().versionInfo, QStringLiteral("live, İstanbul"));
+    QVERIFY(!repository.selectMetadataCandidate(recordingId + 1, candidates.constFirst().id));
+    QVERIFY(repository.selectMetadataCandidate(recordingId, candidates.constFirst().id));
+    QCOMPARE(repository.selectedMetadataCandidateId(recordingId), candidates.constFirst().id);
+
+    const auto resolved = repository.tracks();
+    QCOMPARE(resolved.constFirst().track.title, QStringLiteral("Online Title"));
+    QCOMPARE(resolved.constFirst().track.artist, QStringLiteral("Online Artist"));
+    QCOMPARE(resolved.constFirst().track.album, QStringLiteral("Online Album"));
+    QCOMPARE(repository.collectionCounts(LibraryCollectionKind::Album)
+                 .value(QStringLiteral("Online Album")), 1);
+    QCOMPARE(repository.collectionCounts(LibraryCollectionKind::Artist)
+                 .value(QStringLiteral("Online Artist")), 1);
+
+    QVERIFY(repository.clearMetadataSelection(recordingId));
+    const auto reverted = repository.tracks();
+    QCOMPARE(reverted.constFirst().track.title, QStringLiteral("Local Title"));
+    QCOMPARE(reverted.constFirst().track.artist, QStringLiteral("Local Artist"));
+    QCOMPARE(reverted.constFirst().track.album, QStringLiteral("Local Album"));
+
+    QVERIFY(repository.storeMetadataCandidates(
+        recordingId, QStringLiteral("musicbrainz"), QStringLiteral("Local Title"),
+        QStringLiteral("Local Artist"), {}));
+    QVERIFY(repository.metadataCandidates(recordingId).isEmpty());
+    QVERIFY(repository.metadataCacheFresh(recordingId, QStringLiteral("musicbrainz"), 60));
+
+    sqlite3 *writer = nullptr;
+    const QByteArray encodedPath = QFile::encodeName(databasePath);
+    QCOMPARE(sqlite3_open_v2(encodedPath.constData(), &writer, SQLITE_OPEN_READWRITE, nullptr),
+             SQLITE_OK);
+    QVERIFY(writer);
+    QCOMPARE(sqlite3_exec(writer,
+                         "UPDATE metadata_search_cache SET fetched_at=0;",
+                         nullptr, nullptr, nullptr), SQLITE_OK);
+    sqlite3_close(writer);
+    QVERIFY(!repository.metadataCacheFresh(recordingId, QStringLiteral("musicbrainz"), 60));
+
+    MetadataCandidate legacy = candidate;
+    legacy.providerItemId = QStringLiteral("legacy-recording");
+    legacy.title = QStringLiteral("Legacy Candidate");
+    QVERIFY(repository.storeMetadataCandidates(
+        recordingId, QStringLiteral("musicbrainz-search-v3"), QStringLiteral("Legacy"),
+        QStringLiteral("Artist"), {legacy}));
+    MetadataCandidate current = candidate;
+    current.providerItemId = QStringLiteral("current-recording");
+    current.title = QStringLiteral("Current Candidate");
+    QVERIFY(repository.storeMetadataCandidates(
+        recordingId, QStringLiteral("musicbrainz-search-v4"), QStringLiteral("Current"),
+        QStringLiteral("Artist"), {current}));
+    const auto legacyCandidates = repository.metadataCandidates(
+        recordingId, QStringLiteral("musicbrainz-search-v3"));
+    QCOMPARE(legacyCandidates.size(), 1);
+    QVERIFY(repository.selectMetadataCandidate(recordingId, legacyCandidates.constFirst().id));
+    QCOMPARE(repository.metadataCandidates(
+                 recordingId, QStringLiteral("musicbrainz-search-v4")).size(), 2);
+    QVERIFY(repository.clearMetadataSelection(recordingId));
+    const auto currentCandidates = repository.metadataCandidates(
+        recordingId, QStringLiteral("musicbrainz-search-v4"));
+    QCOMPARE(currentCandidates.size(), 1);
+    QCOMPARE(currentCandidates.constFirst().title, QStringLiteral("Current Candidate"));
 }
 
 QTEST_GUILESS_MAIN(LibraryRepositoryTest)

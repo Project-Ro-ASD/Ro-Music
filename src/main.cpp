@@ -177,6 +177,10 @@ int main(int argc, char *argv[])
     player.setShuffleEnabled(appSettings.shuffleEnabled());
     player.setRepeatMode(appSettings.repeatMode());
     player.setReplayGainMode(appSettings.replayGainMode());
+    player.setEqualizerSettings(appSettings.equalizerEnabled(), appSettings.equalizerPreset(),
+                                appSettings.equalizerBandGains());
+    player.setCrossfadeSettings(appSettings.crossfadeMode(),
+                                appSettings.crossfadeDurationSeconds());
     RoMusic::LibraryController library(&player, &queue, !diagnosticsMode);
     const auto savePlaybackModes = [&player, &appSettings] {
         appSettings.savePlaybackModes(player.shuffleEnabled(), player.repeatMode());
@@ -188,6 +192,16 @@ int main(int argc, char *argv[])
     QObject::connect(&player, &RoMusic::PlaybackController::replayGainModeChanged,
                      &appSettings, [&player, &appSettings] {
         appSettings.saveReplayGainMode(player.replayGainMode());
+    });
+    QObject::connect(&player, &RoMusic::PlaybackController::equalizerChanged,
+                     &appSettings, [&player, &appSettings] {
+        appSettings.saveEqualizer(player.equalizerEnabled(), player.equalizerPreset(),
+                                  player.equalizerBandGains());
+    });
+    QObject::connect(&player, &RoMusic::PlaybackController::crossfadeSettingsChanged,
+                     &appSettings, [&player, &appSettings] {
+        appSettings.saveCrossfade(player.crossfadeMode(),
+                                  player.crossfadeDurationSeconds());
     });
     QObject::connect(&app, &QCoreApplication::aboutToQuit,
                      &library, &RoMusic::LibraryController::savePlaybackState);

@@ -122,12 +122,33 @@ değişimi ve eksik codec senaryoları.
 Not: KDE Connect kapısı geçmiş sayılmamıştır; yalnız zamanlaması P4 öncesine
 alınmıştır. P2.5 kapanışında bu erteleme açık kanıt olarak korunacaktır.
 
+### P2.6 — bağımsız sağlamlaştırma ve gelişmiş geçişler
+
+Durum: kullanıcı 2026-08-24 tarihinde Ro-ASD entegrasyonundan önce uygulanmasını
+onayladı. Üç ayrı alt kapı sırasıyla QML/runtime ve Wayland sağlamlaştırması,
+güvenli 10 bant grafik equalizer ve gerçek manuel/otomatik çapraz geçiştir.
+
+Equalizer varsayılan kapalı; hazır profiller, özel bantlar, otomatik ön kazanç,
+ReplayGain/limiter uyumu ve kalıcı ayarlar taşır. Çapraz geçiş varsayılan kapalı;
+`Yalnız otomatik`, `Yalnız manuel` ve `Manuel + otomatik` seçenekleri ile 1–12
+saniyelik süre sunar. Gerçek iki decode kolu ortak `audiomixer` ve tek DSP/çıkış
+zincirinde birleşmeden özellik tamamlanmış sayılmaz. Ayrıntılı sınırlar ve kabul
+matrisi `docs/P2.6-VERIFICATION.md` içindedir.
+
 ## P3 — Metadata intelligence
 
 Provider arabirimleri, MusicBrainz/Cover Art/LRCLIB ve gerekirse
 Chromaprint/AcoustID. Ağ erişimi görünür, hız sınırlı ve iptal edilebilir olacak.
 Dosyaya metadata yazma ayrı bir güvenlik kapısıdır: snapshot, doğrulama ve undo
 olmadan etkinleştirilmeyecek.
+
+P3.1 2026-08-24 tarihinde onaylandı: seçili tek parça için kullanıcı tarafından
+başlatılan MusicBrainz kayıt araması, kaynak/puan karşılaştırması ve yalnız
+Ro-Music veritabanında geri alınabilir seçim. Arka plan toplu arama, otomatik
+uygulama, kapak/söz/fingerprint ve dosya etiketi yazımı bu dilime dahil değildir.
+P3.1 sağlamlaştırması; en fazla üç genel sorgu yorumu, yerel güven puanı,
+düzenlenebilir arama alanları ve karmaşık dosya adlarından oluşan test korpusunu
+aynı tek-parça/kullanıcı-eylemi güvenlik sınırı içinde kapsar.
 
 ## P4 — Ro-ASD dağıtım entegrasyonu
 

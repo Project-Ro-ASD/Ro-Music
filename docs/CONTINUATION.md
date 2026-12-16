@@ -773,6 +773,16 @@ P1 DB modeli baştan yalnız string artist'e kilitlenmemelidir. `Recording` ile
 - Library Health ve duplicate detection.
 - Metadata write için snapshot/verify/undo güvenlik kapısı.
 
+P3.1 başlangıç kararı (2026-08-24): ilk dikey dilim seçili tek kayıt için açık
+kullanıcı eylemiyle MusicBrainz araması, aday karşılaştırması ve yalnız uygulama
+DB'sinde geri alınabilir seçimdir. İstek başlık ve sanatçıyla sınırlıdır; süre
+uzak servise gönderilmeden yerelde karşılaştırılır. Toplu arka plan araması,
+otomatik kabul, kapak, söz, fingerprint ve dosya etiketi yazımı kapsam dışıdır.
+Sağlamlaştırma kararı aynı kullanıcı eyleminden en fazla üç benzersiz ve hız
+sınırlı sorgu yorumu üretir. Başlık/sanatçı/süre/sürüm uyumundan yerel güven puanı
+hesaplanır; kullanıcı arama kopyasını düzenleyebilir. Bu işlemler dosyadaki veya
+orijinal DB katmanındaki metadata'yı değiştirmez.
+
 ### P4 — Ro-ASD dağıtım entegrasyonu
 
 - RPM artifact üretimi.
@@ -1461,3 +1471,51 @@ kullanıcı sürükle-bırak/koleksiyon görünümü kabulünden geçti; P2.5 ü
 kapandı. EQ/DSP, gerçek waveform, KGlobalAccel ve ağ metadata'sı dahil değildir.
 KDE Connect cihazı bağlı olmadığı için gerçek cihaz kabulü kullanıcının kararıyla
 P4 entegrasyonundan hemen önceye ertelendi; geçmiş sayılmayacaktır.
+
+## 32. 2026-08-24 P2.6 bağımsız olgunlaştırma onayı
+
+Kullanıcı Ro-ASD tarafı henüz hazır olmadığı için P4 entegrasyonuna geçmemeyi;
+Ro-Music içinde sağlamlaştırma, güvenli 10 bant equalizer ve çapraz geçiş planını
+yürürlüğe koymayı onayladı. Çapraz geçiş hem doğal parça sonu (`otomatik`) hem
+Sonraki/Önceki veya parça seçimiyle gerçek parça değişimi (`manuel`) için ayrı
+seçilebilir olacaktır.
+
+Gerçek çapraz geçiş tek `playbin3` URI'sinde ardışık fade taklidi değildir. İki
+decode kolu ortak örnekleme biçimine getirilip `audiomixer` içinde eş zamanlı
+karışacak; stream-time kontrollü rampadan sonra tek ReplayGain/EQ/limiter,
+level/spectrum ve PipeWire zincirine girecektir. Özellik kapalıyken kanıtlı gapless
+yol değişmez. Tam davranış, geri dönüş ve kabul matrisi
+`docs/P2.6-VERIFICATION.md` içindedir.
+
+## 33. 2026-12-16/17 Fedora 45 ortamı, düzeltmeler ve Ro-ASD hazırlık kararları
+
+Ortam: geliştirme makinesi Fedora 45 (Hyprland oturumu; Plasma kurulu değil),
+Qt 6.11.2, GStreamer 1.28.9, PipeWire 1.6.12. Proje yolu artık
+`/home/smurat/Documents/Ro/Ro-Music`; `build/` ve `build-release/` yeni yolla
+yeniden yapılandırıldı. Eksik devel paketleri (kf6-kirigami/kdbusaddons/
+kstatusnotifieritem-devel, gstreamer1(-plugins-base)-devel, taglib-devel,
+sqlite-devel) kuruldu.
+
+Düzeltmeler (ayrıntı P2.6 ve P3.1 kayıtlarında):
+
+- Çapraz geçiş çıkış hattı PipeWire'ı kilitliyordu; çıkış sink'i `sync=false`,
+  yeni `outputSinkRendersAudio` testi.
+- MusicBrainz: bozuk IPv6 rotasında Qt'nin HTTP/2 isteği ~30 sn takılıyordu;
+  istekler HTTP/1.1. MusicBrainz genel yük atmasında (503, `x-ratelimit-zone:
+  global`) kullanıcı kararıyla en fazla 4 deneme ve Türkçe hata mesajları.
+
+Kullanıcının 2026-12-17 Ro-ASD hazırlık kararları (P4 dondurması kullanıcı
+tarafından kaldırıldı):
+
+- İlk dağıtım sürümü `0.1.0`; `Project-Ro-ASD/Ro-Music` public depo.
+- Uygulama Ro-Theme'e uymalı: renkler `Kirigami.Theme`, ölçüler `RoTokens`;
+  açık/koyu şemayı izler. Şimdi Çalıyor'daki kapaktan türetilen vurgu kalır.
+  Başlangıç ölçümü: Ro-Theme `ro-tema-denetim.py` qml'de 86, src'de 2 hata.
+- Sistem tepsisi simgesi kalır; Plasma medya denetleyicisinde (MPRIS) görünme,
+  medya tuşları ve ses tuşları Ro-ASD sanal makinesinde gerçek Plasma ile
+  doğrulanacak.
+- İkon sade, abartısız ve elle çizilmiş olacak.
+- Sıra: commit → RPM spec/yerel RPM → Ro-Theme geçişi → tepsi gözden geçirme →
+  VM'de Plasma testi → ikon → GitHub deposu ve v0.1.0 → Ro-Infrastructure,
+  Ro-image-compose ve ro-asd-defaults PR'ları.
+- P2.6 çapraz geçiş kullanıcı kabulü hâlâ açık; özellik varsayılan kapalı.

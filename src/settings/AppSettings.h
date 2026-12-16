@@ -3,6 +3,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QVariantList>
 
 namespace RoMusic {
 
@@ -23,11 +24,18 @@ public:
     QString audioOutputDeviceId() const;
     QString audioOutputDeviceName() const;
     int replayGainMode() const;
+    bool equalizerEnabled() const;
+    int equalizerPreset() const;
+    QVariantList equalizerBandGains() const;
+    int crossfadeMode() const;
+    int crossfadeDurationSeconds() const;
     Q_INVOKABLE void saveAppearance(int animationMode, int visualQuality);
     Q_INVOKABLE void saveWorkspace(int sidebarWidth, bool sidebarCollapsed, int queueWidth);
     void savePlaybackModes(bool shuffleEnabled, int repeatMode);
     void saveAudioOutputDevice(const QString &deviceId, const QString &deviceName);
     void saveReplayGainMode(int mode);
+    void saveEqualizer(bool enabled, int preset, const QVariantList &bandGains);
+    void saveCrossfade(int mode, int durationSeconds);
 
 private:
     bool m_persistent = true;
@@ -41,6 +49,11 @@ private:
     QString m_audioOutputDeviceId;
     QString m_audioOutputDeviceName;
     int m_replayGainMode = 0;
+    bool m_equalizerEnabled = false;
+    int m_equalizerPreset = 0;
+    QVariantList m_equalizerBandGains;
+    int m_crossfadeMode = 0;
+    int m_crossfadeDurationSeconds = 5;
 };
 
 } // namespace RoMusic

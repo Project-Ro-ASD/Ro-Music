@@ -35,10 +35,16 @@ class PlaybackControllerTest final : public QObject
 
 private slots:
     void playsPausesAndAdvancesQueue();
+    void outputSinkRendersAudio();
     void repeatedSeeksPreservePlayingState();
     void pausedSeekPreservesPauseState();
     void systemSleepPreservesPlaybackIntent();
     void replayGainModesPreservePlaybackAndUseTags();
+    void equalizerPresetsApplyWithoutInterruptingPlayback();
+    void manualCrossfadeOverlapsAndPromotesTarget();
+    void automaticCrossfadeStartsBeforeNaturalEnd();
+    void combinedCrossfadeSupportsBothTriggers();
+    void crossfadePauseSeekAndRepeatGuards();
     void r128TagsTakePrecedence();
     void restoresQueuePausedAtSavedPosition();
     void clearingQueueKeepsCurrentTrack();
@@ -117,6 +123,31 @@ void PlaybackControllerTest::playsPausesAndAdvancesQueue()
 
     QTRY_COMPARE_WITH_TIMEOUT(queue.currentIndex(), 1, 3000);
     QTRY_COMPARE_WITH_TIMEOUT(player.state(), PlaybackController::State::Stopped, 3000);
+    QVERIFY2(player.errorMessage().isEmpty(), qPrintable(player.errorMessage()));
+}
+
+void PlaybackControllerTest::outputSinkRendersAudio()
+{
+    // Regression: with a live crossfade router, pipewiresink(sync=true) never
+    // started while the playback clock kept advancing, so position-based tests
+    // passed with total silence. Require the final sink to render buffers.
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = renderFixture(directory.filePath(QStringLiteral("render.flac")),
+                                       440, QStringLiteral("flacenc"), 260);
+    QVERIFY(!path.isEmpty());
+
+    QueueModel queue;
+    const QString sinkFactory = testAudioSinkFactory();
+    PlaybackController player(&queue, nullptr, sinkFactory);
+    muteExternalSink(player, sinkFactory);
+    player.addFiles({QUrl::fromLocalFile(path)}, true);
+
+    QTRY_COMPARE_WITH_TIMEOUT(player.state(), PlaybackController::State::Playing, 3000);
+    QTRY_VERIFY_WITH_TIMEOUT(player.positionMs() > 1000, 4000);
+    const quint64 firstCount = player.renderedOutputBufferCount();
+    QVERIFY2(firstCount > 0, "output sink has not rendered any audio buffer");
+    QTRY_VERIFY_WITH_TIMEOUT(player.renderedOutputBufferCount() > firstCount, 2000);
     QVERIFY2(player.errorMessage().isEmpty(), qPrintable(player.errorMessage()));
 }
 
@@ -280,6 +311,205 @@ void PlaybackControllerTest::replayGainModesPreservePlaybackAndUseTags()
     QCOMPARE(player.replayGainMode(), PlaybackController::ReplayGainOff);
     QTRY_COMPARE_WITH_TIMEOUT(player.state(), PlaybackController::State::Paused, 3000);
     QVERIFY(player.replayGainDescription().startsWith(QStringLiteral("Kapalı")));
+}
+
+void PlaybackControllerTest::equalizerPresetsApplyWithoutInterruptingPlayback()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = renderFixture(directory.filePath(QStringLiteral("equalizer.flac")),
+                                       440, QStringLiteral("flacenc"), 360);
+    QVERIFY(!path.isEmpty());
+
+    QueueModel queue;
+    const QString sinkFactory = testAudioSinkFactory();
+    PlaybackController player(&queue, nullptr, sinkFactory);
+    muteExternalSink(player, sinkFactory);
+    if(!player.equalizerAvailable()) {
+        QSKIP("GStreamer equalizer-10bands/rglimiter eklentileri bulunamadı");
+    }
+
+    QSignalSpy equalizerSpy(&player, &PlaybackController::equalizerChanged);
+    QVERIFY(player.setEqualizerEnabled(true));
+    for(int preset = PlaybackController::EqualizerFlat;
+        preset <= PlaybackController::EqualizerClassical; ++preset) {
+        QVERIFY(player.setEqualizerPreset(preset));
+        QCOMPARE(player.equalizerPreset(), preset);
+        QCOMPARE(player.equalizerBandGains().size(), 10);
+    }
+    QVERIFY(player.setEqualizerPreset(PlaybackController::EqualizerBass));
+    QCOMPARE(player.equalizerPreset(), static_cast<int>(PlaybackController::EqualizerBass));
+    QCOMPARE(player.equalizerBandGains().size(), 10);
+    QCOMPARE(player.equalizerBandGains().at(0).toDouble(), 6.0);
+    QVERIFY(player.equalizerDescription().contains(QStringLiteral("ön kazanç -6")));
+
+    player.addFiles({QUrl::fromLocalFile(path)}, true);
+    QTRY_COMPARE_WITH_TIMEOUT(player.state(), PlaybackController::State::Playing, 3000);
+    QTRY_VERIFY_WITH_TIMEOUT(player.positionMs() > 150, 2000);
+    const qint64 beforeChange = player.positionMs();
+
+    QVERIFY(player.setEqualizerPreset(PlaybackController::EqualizerVocal));
+    QVERIFY(player.setEqualizerBandGain(9, 30.0));
+    QCOMPARE(player.equalizerPreset(), static_cast<int>(PlaybackController::EqualizerCustom));
+    QCOMPARE(player.equalizerBandGains().at(9).toDouble(), 12.0);
+    QCOMPARE(player.state(), PlaybackController::State::Playing);
+    QTRY_VERIFY_WITH_TIMEOUT(player.positionMs() > beforeChange, 2000);
+
+    for(int mode = PlaybackController::ReplayGainOff;
+        mode <= PlaybackController::ReplayGainAlbum; ++mode) {
+        QVERIFY(player.setReplayGainMode(mode));
+        QTRY_COMPARE_WITH_TIMEOUT(player.state(), PlaybackController::State::Playing, 3000);
+        QVERIFY(player.equalizerEnabled());
+        QCOMPARE(player.equalizerBandGains().at(9).toDouble(), 12.0);
+    }
+    QVERIFY(player.setEqualizerEnabled(false));
+    QVERIFY(!player.equalizerEnabled());
+    QVERIFY(equalizerSpy.count() >= 5);
+}
+
+void PlaybackControllerTest::manualCrossfadeOverlapsAndPromotesTarget()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString first = renderFixture(directory.filePath(QStringLiteral("manual-first.flac")),
+                                        440, QStringLiteral("flacenc"), 220);
+    const QString second = renderFixture(directory.filePath(QStringLiteral("manual-second.flac")),
+                                         660, QStringLiteral("flacenc"), 220);
+    QVERIFY(!first.isEmpty());
+    QVERIFY(!second.isEmpty());
+
+    QueueModel queue;
+    PlaybackController player(&queue, nullptr, testAudioSinkFactory());
+    QVERIFY(player.crossfadeAvailable());
+    player.setCrossfadeSettings(PlaybackController::CrossfadeManual, 1);
+    player.addFiles({QUrl::fromLocalFile(first), QUrl::fromLocalFile(second)}, true);
+
+    QTRY_COMPARE_WITH_TIMEOUT(player.state(), PlaybackController::State::Playing, 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(queue.count(), 2, 3000);
+    QTRY_VERIFY_WITH_TIMEOUT(player.positionMs() > 120, 2000);
+    player.playIndex(1);
+    QVERIFY(player.crossfadeActive());
+    QCOMPARE(queue.currentIndex(), 0);
+    QTRY_COMPARE_WITH_TIMEOUT(queue.currentIndex(), 1, 1500);
+    QTRY_VERIFY_WITH_TIMEOUT(!player.crossfadeActive(), 2500);
+    QCOMPARE(player.state(), PlaybackController::State::Playing);
+    QVERIFY2(player.errorMessage().isEmpty(), qPrintable(player.errorMessage()));
+}
+
+void PlaybackControllerTest::automaticCrossfadeStartsBeforeNaturalEnd()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString first = renderFixture(directory.filePath(QStringLiteral("auto-first.flac")),
+                                        392, QStringLiteral("flacenc"), 130);
+    const QString second = renderFixture(directory.filePath(QStringLiteral("auto-second.flac")),
+                                         784, QStringLiteral("flacenc"), 180);
+    QVERIFY(!first.isEmpty());
+    QVERIFY(!second.isEmpty());
+
+    QueueModel queue;
+    PlaybackController player(&queue, nullptr, testAudioSinkFactory());
+    player.setCrossfadeSettings(PlaybackController::CrossfadeAutomatic, 1);
+    player.addFiles({QUrl::fromLocalFile(first), QUrl::fromLocalFile(second)}, true);
+
+    QTRY_COMPARE_WITH_TIMEOUT(player.state(), PlaybackController::State::Playing, 3000);
+    QTRY_VERIFY_WITH_TIMEOUT(player.crossfadeActive(), 5000);
+    QVERIFY(player.positionMs() < player.durationMs());
+    QTRY_COMPARE_WITH_TIMEOUT(queue.currentIndex(), 1, 2000);
+    QTRY_VERIFY_WITH_TIMEOUT(!player.crossfadeActive(), 2500);
+    QCOMPARE(player.state(), PlaybackController::State::Playing);
+    QVERIFY2(player.errorMessage().isEmpty(), qPrintable(player.errorMessage()));
+}
+
+void PlaybackControllerTest::combinedCrossfadeSupportsBothTriggers()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString first = renderFixture(directory.filePath(QStringLiteral("combined-first.flac")),
+                                        300, QStringLiteral("flacenc"), 180);
+    const QString second = renderFixture(directory.filePath(QStringLiteral("combined-second.flac")),
+                                         500, QStringLiteral("flacenc"), 140);
+    const QString third = renderFixture(directory.filePath(QStringLiteral("combined-third.flac")),
+                                        700, QStringLiteral("flacenc"), 180);
+    QVERIFY(!first.isEmpty());
+    QVERIFY(!second.isEmpty());
+    QVERIFY(!third.isEmpty());
+
+    QueueModel queue;
+    PlaybackController player(&queue, nullptr, testAudioSinkFactory());
+    player.setCrossfadeSettings(PlaybackController::CrossfadeAutomaticAndManual, 1);
+    player.addFiles({QUrl::fromLocalFile(first), QUrl::fromLocalFile(second),
+                     QUrl::fromLocalFile(third)}, true);
+    QTRY_COMPARE_WITH_TIMEOUT(player.state(), PlaybackController::State::Playing, 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(queue.count(), 3, 3000);
+
+    player.playIndex(1);
+    QVERIFY(player.crossfadeActive());
+    QTRY_COMPARE_WITH_TIMEOUT(queue.currentIndex(), 1, 2000);
+    QTRY_VERIFY_WITH_TIMEOUT(!player.crossfadeActive(), 2500);
+    QTRY_VERIFY_WITH_TIMEOUT(player.crossfadeActive(), 4000);
+    QTRY_COMPARE_WITH_TIMEOUT(queue.currentIndex(), 2, 2000);
+    QTRY_VERIFY_WITH_TIMEOUT(!player.crossfadeActive(), 2500);
+}
+
+void PlaybackControllerTest::crossfadePauseSeekAndRepeatGuards()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString first = renderFixture(directory.filePath(QStringLiteral("guard-first.flac")),
+                                        330, QStringLiteral("flacenc"), 520);
+    const QString second = renderFixture(directory.filePath(QStringLiteral("guard-second.flac")),
+                                         550, QStringLiteral("flacenc"), 220);
+    QVERIFY(!first.isEmpty());
+    QVERIFY(!second.isEmpty());
+
+    {
+        QueueModel queue;
+        PlaybackController player(&queue, nullptr, testAudioSinkFactory());
+        player.setCrossfadeSettings(PlaybackController::CrossfadeManual, 2);
+        player.addFiles({QUrl::fromLocalFile(first), QUrl::fromLocalFile(second)}, true);
+        QTRY_COMPARE_WITH_TIMEOUT(player.state(), PlaybackController::State::Playing, 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(queue.count(), 2, 3000);
+        player.playIndex(1);
+        QVERIFY(player.crossfadeActive());
+        QTest::qWait(200);
+        player.pause();
+        QTRY_COMPARE_WITH_TIMEOUT(player.state(), PlaybackController::State::Paused, 1500);
+        QTest::qWait(900);
+        QVERIFY(player.crossfadeActive());
+        QCOMPARE(queue.currentIndex(), 0);
+        player.play();
+        QTRY_COMPARE_WITH_TIMEOUT(queue.currentIndex(), 1, 2500);
+        QTRY_VERIFY_WITH_TIMEOUT(!player.crossfadeActive(), 3000);
+    }
+
+    {
+        QueueModel queue;
+        PlaybackController player(&queue, nullptr, testAudioSinkFactory());
+        player.setCrossfadeSettings(PlaybackController::CrossfadeAutomatic, 2);
+        player.addFiles({QUrl::fromLocalFile(first), QUrl::fromLocalFile(second)}, true);
+        QTRY_COMPARE_WITH_TIMEOUT(player.state(), PlaybackController::State::Playing, 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(player.durationMs() > 10'000, 3000);
+        QSignalSpy seekSpy(&player, &PlaybackController::seekFinished);
+        QVERIFY(player.seekFraction(0.92));
+        QTRY_COMPARE_WITH_TIMEOUT(seekSpy.count(), 1, 3000);
+        QVERIFY(seekSpy.constLast().at(2).toBool());
+        QTest::qWait(350);
+        QVERIFY(!player.crossfadeActive());
+        QCOMPARE(queue.currentIndex(), 0);
+    }
+
+    {
+        QueueModel queue;
+        PlaybackController player(&queue, nullptr, testAudioSinkFactory());
+        player.setRepeatMode(PlaybackController::RepeatTrack);
+        player.setCrossfadeSettings(PlaybackController::CrossfadeAutomatic, 1);
+        player.addFiles({QUrl::fromLocalFile(second), QUrl::fromLocalFile(first)}, true);
+        QTRY_COMPARE_WITH_TIMEOUT(player.state(), PlaybackController::State::Playing, 3000);
+        QTest::qWait(5500);
+        QCOMPARE(queue.currentIndex(), 0);
+        QVERIFY(!player.crossfadeActive());
+    }
 }
 
 void PlaybackControllerTest::r128TagsTakePrecedence()

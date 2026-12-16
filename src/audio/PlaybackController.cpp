@@ -11,10 +11,14 @@
 #include <QtConcurrentRun>
 
 #include <gst/gst.h>
+#include <gst/controller/gstdirectcontrolbinding.h>
+#include <gst/controller/gstinterpolationcontrolsource.h>
+#include <gst/controller/gsttimedvaluecontrolsource.h>
 
 #include <algorithm>
 #include <cmath>
 #include <utility>
+#include <vector>
 
 namespace RoMusic {
 namespace {
@@ -96,18 +100,37 @@ PlaybackController::PlaybackController(QueueModel *queue, QObject *parent, const
     , m_audioSinkFactory(audioSinkFactory)
 {
     gst_init(nullptr, nullptr);
+    m_crossfadeChannelPrefix = QStringLiteral("ro-music-%1")
+        .arg(reinterpret_cast<quintptr>(this), 0, 16);
     m_replayGainAvailable = elementFactoryAvailable("rgvolume")
         && elementFactoryAvailable("rglimiter");
+    m_equalizerAvailable = elementFactoryAvailable("equalizer-10bands")
+        && elementFactoryAvailable("volume") && elementFactoryAvailable("rglimiter");
+    m_audioRouterAvailable = elementFactoryAvailable("interaudiosink")
+        && elementFactoryAvailable("interaudiosrc")
+        && elementFactoryAvailable("audiomixer")
+        && elementFactoryAvailable("audioresample")
+        && elementFactoryAvailable("volume");
+    m_crossfadeAvailable = m_audioRouterAvailable;
     m_playbin = gst_element_factory_make("playbin3", "ro-music-player");
     if(m_playbin == nullptr) {
         setError(QStringLiteral("GStreamer playbin3 oluşturulamadı."));
         return;
     }
 
-    if(GstElement *filter = createAudioFilter(ReplayGainOff)) {
+    if(GstElement *filter = createAudioFilter(ReplayGainOff, m_equalizerAvailable,
+                                              m_equalizerEnabled, m_equalizerGains)) {
         g_object_set(m_playbin, "audio-filter", filter, nullptr);
     }
-    GstElement *sink = createAudioSink({});
+    if(m_audioRouterAvailable) {
+        m_outputPipeline = createOutputPipeline({}, &m_outputBus);
+        if(m_outputPipeline == nullptr || m_outputBus == nullptr) {
+            m_audioRouterAvailable = false;
+            m_crossfadeAvailable = false;
+        }
+    }
+    GstElement *sink = m_audioRouterAvailable ? createDeckSink(m_activeDeckSlot)
+                                              : createAudioSink({});
     if(sink == nullptr) {
         gst_object_unref(m_playbin);
         m_playbin = nullptr;
@@ -120,10 +143,13 @@ PlaybackController::PlaybackController(QueueModel *queue, QObject *parent, const
     g_object_set(m_playbin, "volume", m_volume, nullptr);
     g_signal_connect(m_playbin, "about-to-finish", G_CALLBACK(PlaybackController::aboutToFinish), this);
     m_bus = gst_element_get_bus(m_playbin);
+    if(m_outputPipeline != nullptr) {
+        gst_element_set_state(m_outputPipeline, GST_STATE_PLAYING);
+    }
 
     m_busTimer.setInterval(BusIntervalMs);
     m_busTimer.setTimerType(Qt::PreciseTimer);
-    connect(&m_busTimer, &QTimer::timeout, this, &PlaybackController::processBus);
+    connect(&m_busTimer, &QTimer::timeout, this, [this] { processBus(); });
     m_busTimer.start();
 
     connect(m_queue, &QueueModel::countChanged, this, [this] {
@@ -143,6 +169,7 @@ PlaybackController::PlaybackController(QueueModel *queue, QObject *parent, const
 PlaybackController::~PlaybackController()
 {
     m_busTimer.stop();
+    cancelCrossfade();
     if(m_playbin != nullptr) {
         gst_element_set_state(m_playbin, GST_STATE_NULL);
     }
@@ -151,6 +178,15 @@ PlaybackController::~PlaybackController()
     }
     if(m_playbin != nullptr) {
         gst_object_unref(m_playbin);
+    }
+    if(m_outputPipeline != nullptr) {
+        gst_element_set_state(m_outputPipeline, GST_STATE_NULL);
+    }
+    if(m_outputBus != nullptr) {
+        gst_object_unref(m_outputBus);
+    }
+    if(m_outputPipeline != nullptr) {
+        gst_object_unref(m_outputPipeline);
     }
 }
 
@@ -217,6 +253,12 @@ void PlaybackController::setVolume(double value)
     m_volume = value;
     if(m_playbin != nullptr) {
         g_object_set(m_playbin, "volume", m_volume, nullptr);
+    }
+    if(m_crossfadeIncoming != nullptr) {
+        g_object_set(m_crossfadeIncoming, "volume", m_volume, nullptr);
+    }
+    if(m_crossfadeOutgoing != nullptr && m_crossfadeOutgoing != m_playbin) {
+        g_object_set(m_crossfadeOutgoing, "volume", m_volume, nullptr);
     }
     emit volumeChanged();
 }
@@ -389,6 +431,192 @@ QString PlaybackController::replayGainDescription() const
         .arg(resultGain, 0, 'f', 1);
 }
 
+bool PlaybackController::equalizerAvailable() const { return m_equalizerAvailable; }
+bool PlaybackController::equalizerEnabled() const { return m_equalizerEnabled; }
+int PlaybackController::equalizerPreset() const { return static_cast<int>(m_equalizerPreset); }
+
+QVariantList PlaybackController::equalizerBandGains() const
+{
+    QVariantList result;
+    result.reserve(static_cast<qsizetype>(m_equalizerGains.size()));
+    for(const double gain : m_equalizerGains) {
+        result.append(gain);
+    }
+    return result;
+}
+
+QString PlaybackController::equalizerDescription() const
+{
+    if(!m_equalizerAvailable) {
+        return QStringLiteral("10 bant equalizer için gerekli GStreamer eklentileri bulunamadı");
+    }
+    if(!m_equalizerEnabled) {
+        return QStringLiteral("Kapalı — bütün frekans bantları 0 dB");
+    }
+    static const QStringList presetNames{
+        QStringLiteral("Düz"), QStringLiteral("Bas güçlendirme"),
+        QStringLiteral("Tiz güçlendirme"), QStringLiteral("Vokal"),
+        QStringLiteral("Rock"), QStringLiteral("Elektronik"),
+        QStringLiteral("Klasik"), QStringLiteral("Özel"),
+    };
+    const double maximumBoost = *std::max_element(m_equalizerGains.cbegin(),
+                                                   m_equalizerGains.cend());
+    const QString limiterState = m_replayGainMode == ReplayGainOff
+        ? QStringLiteral("otomatik taşma payı") : QStringLiteral("tepe sınırlayıcı açık");
+    return QStringLiteral("%1 • otomatik ön kazanç %2 dB • %3")
+        .arg(presetNames.at(static_cast<int>(m_equalizerPreset)))
+        .arg(-std::max(0.0, maximumBoost), 0, 'f', 1)
+        .arg(limiterState);
+}
+
+bool PlaybackController::setEqualizerEnabled(bool enabled)
+{
+    if(enabled && !m_equalizerAvailable) {
+        m_audioDiagnosticError = QStringLiteral(
+            "Equalizer açılamadı: equalizer-10bands veya rglimiter eklentisi eksik.");
+        emit audioDiagnosticsChanged();
+        return false;
+    }
+    if(enabled == m_equalizerEnabled) {
+        return true;
+    }
+    m_equalizerEnabled = enabled;
+    if(!applyEqualizerToFilter()) {
+        m_equalizerEnabled = !enabled;
+        applyEqualizerToFilter();
+        m_audioDiagnosticError = QStringLiteral("Equalizer ses hattına uygulanamadı.");
+        emit audioDiagnosticsChanged();
+        return false;
+    }
+    m_audioDiagnosticError.clear();
+    emit equalizerChanged();
+    emit audioDiagnosticsChanged();
+    return true;
+}
+
+bool PlaybackController::setEqualizerPreset(int preset)
+{
+    const auto normalized = static_cast<EqualizerPreset>(std::clamp(preset, 0, 7));
+    if(normalized != EqualizerCustom) {
+        m_equalizerGains = equalizerPresetGains(normalized);
+    }
+    m_equalizerPreset = normalized;
+    if(!applyEqualizerToFilter()) {
+        return false;
+    }
+    emit equalizerChanged();
+    emit audioDiagnosticsChanged();
+    return true;
+}
+
+bool PlaybackController::setEqualizerBandGain(int band, double gainDb)
+{
+    if(band < 0 || band >= static_cast<int>(m_equalizerGains.size())
+       || !std::isfinite(gainDb)) {
+        return false;
+    }
+    m_equalizerGains.at(static_cast<std::size_t>(band)) = std::clamp(gainDb, -12.0, 12.0);
+    m_equalizerPreset = EqualizerCustom;
+    if(!applyEqualizerToFilter()) {
+        return false;
+    }
+    emit equalizerChanged();
+    emit audioDiagnosticsChanged();
+    return true;
+}
+
+void PlaybackController::setEqualizerSettings(bool enabled, int preset,
+                                              const QVariantList &bandGains)
+{
+    const auto normalizedPreset = static_cast<EqualizerPreset>(std::clamp(preset, 0, 7));
+    if(normalizedPreset == EqualizerCustom) {
+        for(std::size_t index = 0; index < m_equalizerGains.size(); ++index) {
+            const double value = index < static_cast<std::size_t>(bandGains.size())
+                ? bandGains.at(static_cast<qsizetype>(index)).toDouble() : 0.0;
+            m_equalizerGains.at(index) = std::clamp(value, -12.0, 12.0);
+        }
+    } else {
+        m_equalizerGains = equalizerPresetGains(normalizedPreset);
+    }
+    m_equalizerPreset = normalizedPreset;
+    m_equalizerEnabled = enabled && m_equalizerAvailable;
+    applyEqualizerToFilter();
+    emit equalizerChanged();
+    emit audioDiagnosticsChanged();
+}
+
+bool PlaybackController::crossfadeAvailable() const { return m_crossfadeAvailable; }
+int PlaybackController::crossfadeMode() const { return static_cast<int>(m_crossfadeMode); }
+int PlaybackController::crossfadeDurationSeconds() const { return m_crossfadeDurationSeconds; }
+bool PlaybackController::crossfadeActive() const { return m_crossfadeActive; }
+
+quint64 PlaybackController::renderedOutputBufferCount() const
+{
+    GstElement *sink = nullptr;
+    if(m_audioRouterAvailable && m_outputPipeline != nullptr) {
+        sink = gst_bin_get_by_name(GST_BIN(m_outputPipeline), "ro-music-audio-sink");
+    } else if(m_playbin != nullptr) {
+        g_object_get(m_playbin, "audio-sink", &sink, nullptr);
+    }
+    if(sink == nullptr) {
+        return 0;
+    }
+    guint64 rendered = 0;
+    if(g_object_class_find_property(G_OBJECT_GET_CLASS(sink), "stats") != nullptr) {
+        GstStructure *stats = nullptr;
+        g_object_get(sink, "stats", &stats, nullptr);
+        if(stats != nullptr) {
+            gst_structure_get_uint64(stats, "rendered", &rendered);
+            gst_structure_free(stats);
+        }
+    }
+    gst_object_unref(sink);
+    return static_cast<quint64>(rendered);
+}
+
+bool PlaybackController::setCrossfadeMode(int mode)
+{
+    const auto normalized = static_cast<CrossfadeMode>(std::clamp(mode, 0, 3));
+    if(normalized != CrossfadeOff && !m_crossfadeAvailable) {
+        m_audioDiagnosticError = QStringLiteral(
+            "Çapraz geçiş açılamadı: GStreamer volume denetimi bulunamadı.");
+        emit audioDiagnosticsChanged();
+        return false;
+    }
+    if(normalized == m_crossfadeMode) {
+        return true;
+    }
+    if(m_crossfadeActive) {
+        cancelCrossfade();
+    }
+    m_crossfadeMode = normalized;
+    m_automaticCrossfadeSuppressed = false;
+    refreshGaplessCandidate();
+    emit crossfadeSettingsChanged();
+    return true;
+}
+
+void PlaybackController::setCrossfadeDurationSeconds(int seconds)
+{
+    const int normalized = std::clamp(seconds, 1, 12);
+    if(normalized == m_crossfadeDurationSeconds) {
+        return;
+    }
+    m_crossfadeDurationSeconds = normalized;
+    emit crossfadeSettingsChanged();
+}
+
+void PlaybackController::setCrossfadeSettings(int mode, int durationSeconds)
+{
+    m_crossfadeDurationSeconds = std::clamp(durationSeconds, 1, 12);
+    const auto normalized = static_cast<CrossfadeMode>(std::clamp(mode, 0, 3));
+    m_crossfadeMode = normalized != CrossfadeOff && !m_crossfadeAvailable
+        ? CrossfadeOff : normalized;
+    m_automaticCrossfadeSuppressed = false;
+    refreshGaplessCandidate();
+    emit crossfadeSettingsChanged();
+}
+
 bool PlaybackController::setReplayGainMode(int mode)
 {
     const ReplayGainMode normalized = static_cast<ReplayGainMode>(std::clamp(mode, 0, 2));
@@ -404,8 +632,12 @@ bool PlaybackController::setReplayGainMode(int mode)
         emit audioDiagnosticsChanged();
         return false;
     }
+    if(m_crossfadeActive) {
+        cancelCrossfade();
+    }
 
-    GstElement *filter = createAudioFilter(normalized);
+    GstElement *filter = createAudioFilter(normalized, m_equalizerAvailable,
+                                           m_equalizerEnabled, m_equalizerGains);
     if(filter == nullptr) {
         m_audioDiagnosticError = QStringLiteral("ReplayGain/R128 ses filtresi oluşturulamadı.");
         emit audioDiagnosticsChanged();
@@ -503,12 +735,24 @@ void PlaybackController::play()
         return;
     }
     gst_element_set_state(m_playbin, GST_STATE_PLAYING);
+    if(m_crossfadeIncoming != nullptr) {
+        gst_element_set_state(m_crossfadeIncoming, GST_STATE_PLAYING);
+    }
+    if(m_crossfadeOutgoing != nullptr && m_crossfadeOutgoing != m_playbin) {
+        gst_element_set_state(m_crossfadeOutgoing, GST_STATE_PLAYING);
+    }
 }
 
 void PlaybackController::pause()
 {
     if(m_playbin != nullptr) {
         gst_element_set_state(m_playbin, GST_STATE_PAUSED);
+    }
+    if(m_crossfadeIncoming != nullptr) {
+        gst_element_set_state(m_crossfadeIncoming, GST_STATE_PAUSED);
+    }
+    if(m_crossfadeOutgoing != nullptr && m_crossfadeOutgoing != m_playbin) {
+        gst_element_set_state(m_crossfadeOutgoing, GST_STATE_PAUSED);
     }
 }
 
@@ -519,6 +763,7 @@ void PlaybackController::playPause()
 
 void PlaybackController::stop()
 {
+    cancelCrossfade();
     cancelPendingSeek();
     clearGaplessPending();
     if(m_playbin != nullptr) {
@@ -561,11 +806,37 @@ void PlaybackController::playIndex(int index)
     if(index < 0 || index >= m_queue->count()) {
         return;
     }
+    const bool manualCrossfade = m_crossfadeMode == CrossfadeManual
+        || m_crossfadeMode == CrossfadeAutomaticAndManual;
+    if(index != m_queue->currentIndex() && manualCrossfade && m_state == State::Playing
+       && startCrossfade(index, false)) {
+        return;
+    }
+    playIndexDirect(index);
+}
+
+void PlaybackController::playIndexDirect(int index)
+{
+    if(index < 0 || index >= m_queue->count()) {
+        return;
+    }
+    cancelCrossfade();
     cancelPendingSeek();
     clearGaplessPending();
     m_queue->setCurrentIndex(index);
     updateCurrentTrack();
+    m_automaticCrossfadeSuppressed = false;
+    m_lastObservedPositionMs = 0;
     loadCurrent(true);
+}
+
+int PlaybackController::nextQueueIndex() const
+{
+    int index = m_queue->currentIndex() + 1;
+    if(index >= m_queue->count() && m_repeatMode == RepeatQueue && m_queue->count() > 1) {
+        index = 0;
+    }
+    return index >= 0 && index < m_queue->count() ? index : -1;
 }
 
 void PlaybackController::removeQueueIndex(int index)
@@ -637,6 +908,14 @@ bool PlaybackController::seekMs(qint64 milliseconds)
         return false;
     }
     milliseconds = std::clamp<qint64>(milliseconds, 0, m_durationMs);
+    if(m_crossfadeActive) {
+        cancelCrossfade();
+    }
+    const qint64 configuredWindow = static_cast<qint64>(m_crossfadeDurationSeconds) * 1000;
+    const qint64 automaticWindow = std::min(configuredWindow, m_durationMs / 2);
+    m_automaticCrossfadeSuppressed = automaticWindow > 0
+        && milliseconds >= m_durationMs - automaticWindow;
+    m_lastObservedPositionMs = milliseconds;
 
     if(m_seekInProgress) {
         m_queuedSeekMs = milliseconds;
@@ -765,7 +1044,10 @@ void PlaybackController::restoreQueue(QVector<Track> tracks, int currentIndex,
 void PlaybackController::aboutToFinish(GstElement *playbin, PlaybackController *self)
 {
     QMutexLocker lock(&self->m_gaplessMutex);
-    if(self->m_seekFence.load() || self->m_gaplessUri.isEmpty() || self->m_gaplessIndex < 0) {
+    const bool automaticCrossfade = self->m_crossfadeMode == CrossfadeAutomatic
+        || self->m_crossfadeMode == CrossfadeAutomaticAndManual;
+    if(self->m_crossfadeActive || automaticCrossfade || self->m_seekFence.load()
+       || self->m_gaplessUri.isEmpty() || self->m_gaplessIndex < 0) {
         return;
     }
     g_object_set(playbin, "uri", self->m_gaplessUri.constData(), nullptr);
@@ -778,24 +1060,413 @@ void PlaybackController::aboutToFinish(GstElement *playbin, PlaybackController *
     }
 }
 
-GstElement *PlaybackController::createAudioFilter(ReplayGainMode mode)
+GstElement *PlaybackController::createCrossfadeDeck(const QUrl &url, double initialGain,
+                                                    GstBus **busOut)
+{
+    if(busOut == nullptr || !url.isValid()) {
+        return nullptr;
+    }
+    *busOut = nullptr;
+    GstElement *playbin = gst_element_factory_make("playbin3", "ro-music-crossfade-deck");
+    if(playbin == nullptr) {
+        return nullptr;
+    }
+    GstElement *filter = createAudioFilter(m_replayGainMode, m_equalizerAvailable,
+                                           m_equalizerEnabled, m_equalizerGains,
+                                           initialGain);
+    GstElement *sink = createDeckSink(1 - m_activeDeckSlot);
+    if(filter == nullptr || sink == nullptr) {
+        if(filter != nullptr) {
+            gst_object_unref(filter);
+        }
+        if(sink != nullptr) {
+            gst_object_unref(sink);
+        }
+        gst_object_unref(playbin);
+        return nullptr;
+    }
+
+    const QByteArray encodedUrl = url.toEncoded();
+    g_object_set(playbin,
+                 "uri", encodedUrl.constData(),
+                 "audio-filter", filter,
+                 "audio-sink", sink,
+                 "volume", m_volume,
+                 nullptr);
+    g_signal_connect(playbin, "about-to-finish",
+                     G_CALLBACK(PlaybackController::aboutToFinish), this);
+    *busOut = gst_element_get_bus(playbin);
+    if(*busOut == nullptr) {
+        gst_object_unref(playbin);
+        return nullptr;
+    }
+    return playbin;
+}
+
+bool PlaybackController::setCrossfadeGainImmediate(GstElement *playbin, double gain)
+{
+    if(playbin == nullptr) {
+        return false;
+    }
+    GstElement *filter = nullptr;
+    g_object_get(playbin, "audio-filter", &filter, nullptr);
+    if(filter == nullptr || !GST_IS_BIN(filter)) {
+        if(filter != nullptr) {
+            gst_object_unref(filter);
+        }
+        return false;
+    }
+    GstElement *volume = gst_bin_get_by_name(GST_BIN(filter), "ro-music-crossfade-gain");
+    gst_object_unref(filter);
+    if(volume == nullptr) {
+        return false;
+    }
+    GstControlBinding *binding = gst_object_get_control_binding(GST_OBJECT(volume), "volume");
+    if(binding != nullptr) {
+        gst_object_remove_control_binding(GST_OBJECT(volume), binding);
+        gst_object_unref(binding);
+    }
+    g_object_set(volume, "volume", std::clamp(gain, 0.0, 1.0), nullptr);
+    gst_object_unref(volume);
+    return true;
+}
+
+bool PlaybackController::scheduleCrossfadeGain(GstElement *playbin, double from, double to,
+                                               qint64 durationMs,
+                                               bool fromCurrentRunningTime)
+{
+    if(playbin == nullptr || durationMs <= 0) {
+        return false;
+    }
+    GstElement *filter = nullptr;
+    g_object_get(playbin, "audio-filter", &filter, nullptr);
+    if(filter == nullptr || !GST_IS_BIN(filter)) {
+        if(filter != nullptr) {
+            gst_object_unref(filter);
+        }
+        return false;
+    }
+    GstElement *volume = gst_bin_get_by_name(GST_BIN(filter), "ro-music-crossfade-gain");
+    gst_object_unref(filter);
+    if(volume == nullptr) {
+        return false;
+    }
+
+    GstControlBinding *oldBinding = gst_object_get_control_binding(GST_OBJECT(volume), "volume");
+    if(oldBinding != nullptr) {
+        gst_object_remove_control_binding(GST_OBJECT(volume), oldBinding);
+        gst_object_unref(oldBinding);
+    }
+    g_object_set(volume, "volume", std::clamp(from, 0.0, 1.0), nullptr);
+
+    GstControlSource *source = gst_interpolation_control_source_new();
+    if(source == nullptr) {
+        gst_object_unref(volume);
+        return false;
+    }
+    g_object_set(source, "mode", GST_INTERPOLATION_MODE_LINEAR, nullptr);
+    GstControlBinding *binding = gst_direct_control_binding_new_absolute(
+        GST_OBJECT(volume), "volume", source);
+    const GstClockTime start = fromCurrentRunningTime
+        ? gst_element_get_current_running_time(playbin) : 0;
+    const GstClockTime safeStart = GST_CLOCK_TIME_IS_VALID(start) ? start : 0;
+    const bool pointsAdded = gst_timed_value_control_source_set(
+        GST_TIMED_VALUE_CONTROL_SOURCE(source), safeStart, std::clamp(from, 0.0, 1.0))
+        && gst_timed_value_control_source_set(
+            GST_TIMED_VALUE_CONTROL_SOURCE(source),
+            safeStart + static_cast<GstClockTime>(durationMs) * GST_MSECOND,
+            std::clamp(to, 0.0, 1.0));
+    const bool bindingAdded = binding != nullptr
+        && gst_object_add_control_binding(GST_OBJECT(volume), binding);
+    if(binding != nullptr && !bindingAdded) {
+        gst_object_unref(binding);
+    }
+    gst_object_unref(source);
+    gst_object_unref(volume);
+    return pointsAdded && bindingAdded;
+}
+
+bool PlaybackController::startCrossfade(int targetIndex, bool automatic)
+{
+    if(m_crossfadeActive || !m_crossfadeAvailable || m_playbin == nullptr
+       || targetIndex < 0 || targetIndex >= m_queue->count()
+       || targetIndex == m_queue->currentIndex() || m_state != State::Playing) {
+        return false;
+    }
+    const Track *target = m_queue->trackAt(targetIndex);
+    if(target == nullptr) {
+        return false;
+    }
+
+    qint64 effectiveDuration = static_cast<qint64>(m_crossfadeDurationSeconds) * 1000;
+    if(target->durationUs > 0) {
+        effectiveDuration = std::min(effectiveDuration, target->durationUs / 2000);
+    }
+    if(automatic && m_durationMs > m_positionMs) {
+        effectiveDuration = std::min(effectiveDuration, m_durationMs - m_positionMs);
+    }
+    effectiveDuration = std::max<qint64>(250, effectiveDuration);
+
+    GstBus *incomingBus = nullptr;
+    GstElement *incoming = createCrossfadeDeck(target->url, 0.0, &incomingBus);
+    if(incoming == nullptr || incomingBus == nullptr) {
+        m_audioDiagnosticError = QStringLiteral(
+            "Çapraz geçiş için ikinci ses kolu hazırlanamadı; normal geçiş kullanılacak.");
+        emit audioDiagnosticsChanged();
+        return false;
+    }
+    if(!scheduleCrossfadeGain(m_playbin, 1.0, 0.0, effectiveDuration, true)
+       || !scheduleCrossfadeGain(incoming, 0.0, 1.0, effectiveDuration, false)) {
+        gst_element_set_state(incoming, GST_STATE_NULL);
+        gst_object_unref(incomingBus);
+        gst_object_unref(incoming);
+        setCrossfadeGainImmediate(m_playbin, 1.0);
+        m_audioDiagnosticError = QStringLiteral(
+            "Çapraz geçiş ses rampaları kurulamadı; normal geçiş kullanılacak.");
+        emit audioDiagnosticsChanged();
+        return false;
+    }
+
+    cancelPendingSeek();
+    clearGaplessPending();
+    m_seekFence = true;
+    m_crossfadeIncoming = incoming;
+    m_crossfadeIncomingBus = incomingBus;
+    m_crossfadeTargetIndex = targetIndex;
+    m_crossfadeEffectiveDurationMs = effectiveDuration;
+    m_crossfadePromoted = false;
+    m_crossfadeActive = true;
+    if(gst_element_set_state(incoming, GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE) {
+        cancelCrossfade();
+        m_audioDiagnosticError = QStringLiteral(
+            "İkinci parça başlatılamadı; mevcut parça kesilmeden devam ediyor.");
+        emit audioDiagnosticsChanged();
+        return false;
+    }
+    m_audioDiagnosticError.clear();
+    emit audioDiagnosticsChanged();
+    emit crossfadeActiveChanged();
+    return true;
+}
+
+void PlaybackController::promoteCrossfadeIncoming()
+{
+    if(!m_crossfadeActive || m_crossfadePromoted || m_crossfadeIncoming == nullptr
+       || m_crossfadeIncomingBus == nullptr) {
+        return;
+    }
+    m_crossfadeOutgoing = m_playbin;
+    m_crossfadeOutgoingBus = m_bus;
+    m_playbin = std::exchange(m_crossfadeIncoming, nullptr);
+    m_bus = std::exchange(m_crossfadeIncomingBus, nullptr);
+    m_activeDeckSlot = 1 - m_activeDeckSlot;
+    m_crossfadePromoted = true;
+    m_queue->setCurrentIndex(m_crossfadeTargetIndex);
+    const Track *track = m_queue->trackAt(m_crossfadeTargetIndex);
+    m_durationMs = track != nullptr ? track->durationUs / 1000 : 0;
+    updateCurrentTrack();
+    updatePosition();
+    emit durationChanged();
+    refreshGaplessCandidate();
+}
+
+void PlaybackController::finishCrossfade()
+{
+    if(!m_crossfadeActive) {
+        return;
+    }
+    if(!m_crossfadePromoted) {
+        promoteCrossfadeIncoming();
+    }
+    if(m_crossfadeOutgoing != nullptr) {
+        gst_element_set_state(m_crossfadeOutgoing, GST_STATE_NULL);
+    }
+    if(m_crossfadeOutgoingBus != nullptr) {
+        gst_object_unref(m_crossfadeOutgoingBus);
+    }
+    if(m_crossfadeOutgoing != nullptr) {
+        gst_object_unref(m_crossfadeOutgoing);
+    }
+    m_crossfadeOutgoing = nullptr;
+    m_crossfadeOutgoingBus = nullptr;
+    setCrossfadeGainImmediate(m_playbin, 1.0);
+    m_crossfadeActive = false;
+    m_crossfadePromoted = false;
+    m_crossfadeTargetIndex = -1;
+    m_crossfadeEffectiveDurationMs = 0;
+    m_seekFence = false;
+    m_automaticCrossfadeSuppressed = false;
+    emit crossfadeActiveChanged();
+    refreshGaplessCandidate();
+}
+
+void PlaybackController::cancelCrossfade()
+{
+    if(!m_crossfadeActive) {
+        return;
+    }
+    if(m_crossfadePromoted) {
+        finishCrossfade();
+        return;
+    }
+    if(m_crossfadeIncoming != nullptr) {
+        gst_element_set_state(m_crossfadeIncoming, GST_STATE_NULL);
+    }
+    if(m_crossfadeIncomingBus != nullptr) {
+        gst_object_unref(m_crossfadeIncomingBus);
+    }
+    if(m_crossfadeIncoming != nullptr) {
+        gst_object_unref(m_crossfadeIncoming);
+    }
+    m_crossfadeIncoming = nullptr;
+    m_crossfadeIncomingBus = nullptr;
+    setCrossfadeGainImmediate(m_playbin, 1.0);
+    m_crossfadeActive = false;
+    m_crossfadePromoted = false;
+    m_crossfadeTargetIndex = -1;
+    m_crossfadeEffectiveDurationMs = 0;
+    m_seekFence = false;
+    emit crossfadeActiveChanged();
+    refreshGaplessCandidate();
+}
+
+void PlaybackController::updateCrossfade()
+{
+    if(!m_crossfadeActive) {
+        return;
+    }
+    GstElement *incoming = m_crossfadePromoted ? m_playbin : m_crossfadeIncoming;
+    if(incoming == nullptr) {
+        cancelCrossfade();
+        return;
+    }
+    gint64 incomingPosition = GST_CLOCK_TIME_NONE;
+    if(!gst_element_query_position(incoming, GST_FORMAT_TIME, &incomingPosition)
+       || incomingPosition < 0) {
+        return;
+    }
+    const qint64 incomingMs = incomingPosition / GST_MSECOND;
+    if(!m_crossfadePromoted && incomingMs >= m_crossfadeEffectiveDurationMs / 2) {
+        promoteCrossfadeIncoming();
+    }
+    if(incomingMs >= m_crossfadeEffectiveDurationMs) {
+        finishCrossfade();
+    }
+}
+
+std::array<double, 10> PlaybackController::equalizerPresetGains(EqualizerPreset preset)
+{
+    switch(preset) {
+    case EqualizerBass:
+        return {6.0, 5.0, 4.0, 2.0, 0.0, -1.0, -2.0, -2.0, -1.0, 0.0};
+    case EqualizerTreble:
+        return {-2.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 5.0};
+    case EqualizerVocal:
+        return {-3.0, -2.0, -1.0, 1.0, 3.0, 4.0, 4.0, 2.0, 0.0, -1.0};
+    case EqualizerRock:
+        return {4.0, 3.0, 2.0, 0.0, -1.0, 1.0, 3.0, 4.0, 4.0, 3.0};
+    case EqualizerElectronic:
+        return {5.0, 4.0, 2.0, 0.0, -2.0, 1.0, 2.0, 4.0, 5.0, 4.0};
+    case EqualizerClassical:
+        return {2.0, 1.0, 0.0, 0.0, -1.0, 0.0, 1.0, 2.0, 3.0, 3.0};
+    case EqualizerFlat:
+    case EqualizerCustom:
+        return {};
+    }
+    return {};
+}
+
+bool PlaybackController::applyEqualizerToFilter()
+{
+    bool applied = applyEqualizerToFilter(m_playbin);
+    if(m_crossfadeIncoming != nullptr) {
+        applied = applyEqualizerToFilter(m_crossfadeIncoming) && applied;
+    }
+    if(m_crossfadeOutgoing != nullptr && m_crossfadeOutgoing != m_playbin) {
+        applied = applyEqualizerToFilter(m_crossfadeOutgoing) && applied;
+    }
+    return applied;
+}
+
+bool PlaybackController::applyEqualizerToFilter(GstElement *playbin)
+{
+    if(playbin == nullptr) {
+        return false;
+    }
+    if(!m_equalizerAvailable) {
+        return !m_equalizerEnabled;
+    }
+
+    GstElement *filter = nullptr;
+    g_object_get(playbin, "audio-filter", &filter, nullptr);
+    if(filter == nullptr || !GST_IS_BIN(filter)) {
+        if(filter != nullptr) {
+            gst_object_unref(filter);
+        }
+        return false;
+    }
+
+    GstElement *equalizer = gst_bin_get_by_name(GST_BIN(filter), "ro-music-equalizer");
+    GstElement *preamp = gst_bin_get_by_name(GST_BIN(filter), "ro-music-equalizer-preamp");
+    GstElement *limiter = gst_bin_get_by_name(GST_BIN(filter), "ro-music-output-limiter");
+    if(equalizer == nullptr || preamp == nullptr || limiter == nullptr) {
+        for(GstElement *element : {equalizer, preamp, limiter}) {
+            if(element != nullptr) {
+                gst_object_unref(element);
+            }
+        }
+        gst_object_unref(filter);
+        return false;
+    }
+
+    double maximumBoost = 0.0;
+    for(std::size_t index = 0; index < m_equalizerGains.size(); ++index) {
+        const double gain = m_equalizerEnabled ? m_equalizerGains.at(index) : 0.0;
+        maximumBoost = std::max(maximumBoost, gain);
+        const QByteArray propertyName = QByteArrayLiteral("band") + QByteArray::number(index);
+        g_object_set(equalizer, propertyName.constData(), gain, nullptr);
+    }
+    g_object_set(preamp, "volume", dbToUnit(-maximumBoost), nullptr);
+    g_object_set(limiter, "enabled", m_replayGainMode != ReplayGainOff, nullptr);
+
+    gst_object_unref(equalizer);
+    gst_object_unref(preamp);
+    gst_object_unref(limiter);
+    gst_object_unref(filter);
+    return true;
+}
+
+GstElement *PlaybackController::createAudioFilter(
+    ReplayGainMode mode, bool equalizerAvailable, bool equalizerEnabled,
+    const std::array<double, 10> &equalizerGains, double crossfadeGain)
 {
     GstElement *bin = gst_bin_new("ro-music-analysis");
     GstElement *convertIn = gst_element_factory_make("audioconvert", nullptr);
-    GstElement *floatCaps = mode == ReplayGainOff
-        ? nullptr : gst_element_factory_make("capsfilter", nullptr);
+    const bool needsFloat = mode != ReplayGainOff || equalizerAvailable;
+    GstElement *floatCaps = needsFloat ? gst_element_factory_make("capsfilter", nullptr) : nullptr;
     GstElement *gain = mode == ReplayGainOff
         ? nullptr : gst_element_factory_make("rgvolume", "ro-music-replaygain");
-    GstElement *limiter = mode == ReplayGainOff
-        ? nullptr : gst_element_factory_make("rglimiter", "ro-music-replaygain-limiter");
+    GstElement *preamp = equalizerAvailable
+        ? gst_element_factory_make("volume", "ro-music-equalizer-preamp") : nullptr;
+    GstElement *equalizer = equalizerAvailable
+        ? gst_element_factory_make("equalizer-10bands", "ro-music-equalizer") : nullptr;
+    const bool needsLimiter = mode != ReplayGainOff || equalizerAvailable;
+    GstElement *limiter = needsLimiter
+        ? gst_element_factory_make("rglimiter", "ro-music-output-limiter") : nullptr;
     GstElement *level = gst_element_factory_make("level", "ro-music-level");
     GstElement *spectrum = gst_element_factory_make("spectrum", "ro-music-spectrum");
+    GstElement *crossfadeVolume = gst_element_factory_make(
+        "volume", "ro-music-crossfade-gain");
     GstElement *convertOut = gst_element_factory_make("audioconvert", nullptr);
     const bool replayGainMissing = mode != ReplayGainOff
         && (floatCaps == nullptr || gain == nullptr || limiter == nullptr);
+    const bool equalizerMissing = equalizerAvailable
+        && (floatCaps == nullptr || preamp == nullptr || equalizer == nullptr || limiter == nullptr);
     if(bin == nullptr || convertIn == nullptr || level == nullptr || spectrum == nullptr
-       || convertOut == nullptr || replayGainMissing) {
-        for(GstElement *element : {convertIn, floatCaps, gain, limiter, level, spectrum, convertOut}) {
+       || crossfadeVolume == nullptr
+       || convertOut == nullptr || replayGainMissing || equalizerMissing) {
+        for(GstElement *element : {convertIn, floatCaps, gain, preamp, equalizer,
+                                   limiter, level, spectrum, crossfadeVolume, convertOut}) {
             if(element != nullptr) {
                 gst_object_unref(element);
             }
@@ -808,25 +1479,50 @@ GstElement *PlaybackController::createAudioFilter(ReplayGainMode mode)
 
     g_object_set(level, "post-messages", TRUE, "interval", 40 * GST_MSECOND, nullptr);
     g_object_set(spectrum, "post-messages", TRUE, "interval", 80 * GST_MSECOND, "bands", 8, "threshold", -80, nullptr);
-    bool linked = false;
-    if(mode == ReplayGainOff) {
-        gst_bin_add_many(GST_BIN(bin), convertIn, level, spectrum, convertOut, nullptr);
-        linked = gst_element_link_many(convertIn, level, spectrum, convertOut, nullptr);
-    } else {
+    g_object_set(crossfadeVolume, "volume", std::clamp(crossfadeGain, 0.0, 1.0), nullptr);
+    if(needsFloat) {
         GstCaps *caps = gst_caps_new_simple("audio/x-raw", "format", G_TYPE_STRING, "F32LE", nullptr);
         g_object_set(floatCaps, "caps", caps, nullptr);
         gst_caps_unref(caps);
+    }
+    if(gain != nullptr) {
         g_object_set(gain,
                      "album-mode", mode == ReplayGainAlbum,
                      "fallback-gain", 0.0,
                      "headroom", 0.0,
                      "pre-amp", 0.0,
                      nullptr);
-        g_object_set(limiter, "enabled", TRUE, nullptr);
-        gst_bin_add_many(GST_BIN(bin), convertIn, floatCaps, gain, limiter,
-                         level, spectrum, convertOut, nullptr);
-        linked = gst_element_link_many(convertIn, floatCaps, gain, limiter,
-                                       level, spectrum, convertOut, nullptr);
+    }
+    double maximumBoost = 0.0;
+    if(equalizer != nullptr && preamp != nullptr) {
+        for(std::size_t index = 0; index < equalizerGains.size(); ++index) {
+            const double bandGain = equalizerEnabled ? equalizerGains.at(index) : 0.0;
+            maximumBoost = std::max(maximumBoost, bandGain);
+            const QByteArray propertyName = QByteArrayLiteral("band") + QByteArray::number(index);
+            g_object_set(equalizer, propertyName.constData(), bandGain, nullptr);
+        }
+        g_object_set(preamp, "volume", dbToUnit(-maximumBoost), nullptr);
+    }
+    if(limiter != nullptr) {
+        g_object_set(limiter, "enabled", mode != ReplayGainOff, nullptr);
+    }
+
+    std::vector<GstElement *> chain{convertIn};
+    for(GstElement *element : {floatCaps, gain, preamp, equalizer, limiter}) {
+        if(element != nullptr) {
+            chain.push_back(element);
+        }
+    }
+    chain.push_back(level);
+    chain.push_back(spectrum);
+    chain.push_back(crossfadeVolume);
+    chain.push_back(convertOut);
+    for(GstElement *element : chain) {
+        gst_bin_add(GST_BIN(bin), element);
+    }
+    bool linked = true;
+    for(std::size_t index = 1; index < chain.size(); ++index) {
+        linked = gst_element_link(chain.at(index - 1), chain.at(index)) && linked;
     }
     if(!linked) {
         gst_object_unref(bin);
@@ -871,6 +1567,133 @@ GstElement *PlaybackController::createAudioSink(const QString &deviceId) const
     return sink;
 }
 
+GstElement *PlaybackController::createDeckSink(int slot) const
+{
+    if(!m_audioRouterAvailable || slot < 0 || slot > 1) {
+        return nullptr;
+    }
+    GstElement *sink = gst_element_factory_make(
+        "interaudiosink", slot == 0 ? "ro-music-deck-a-sink" : "ro-music-deck-b-sink");
+    if(sink == nullptr) {
+        return nullptr;
+    }
+    const QByteArray channel = QStringLiteral("%1-deck-%2")
+        .arg(m_crossfadeChannelPrefix).arg(slot).toUtf8();
+    g_object_set(sink,
+                 "channel", channel.constData(),
+                 "sync", TRUE,
+                 nullptr);
+    return sink;
+}
+
+GstElement *PlaybackController::createOutputPipeline(const QString &deviceId,
+                                                     GstBus **busOut) const
+{
+    if(busOut == nullptr) {
+        return nullptr;
+    }
+    *busOut = nullptr;
+    GstElement *pipeline = gst_pipeline_new("ro-music-output-pipeline");
+    GstElement *sourceA = gst_element_factory_make("interaudiosrc", "ro-music-deck-a-source");
+    GstElement *sourceB = gst_element_factory_make("interaudiosrc", "ro-music-deck-b-source");
+    GstElement *queueA = gst_element_factory_make("queue", nullptr);
+    GstElement *queueB = gst_element_factory_make("queue", nullptr);
+    GstElement *convertA = gst_element_factory_make("audioconvert", nullptr);
+    GstElement *convertB = gst_element_factory_make("audioconvert", nullptr);
+    GstElement *resampleA = gst_element_factory_make("audioresample", nullptr);
+    GstElement *resampleB = gst_element_factory_make("audioresample", nullptr);
+    GstElement *capsA = gst_element_factory_make("capsfilter", nullptr);
+    GstElement *capsB = gst_element_factory_make("capsfilter", nullptr);
+    GstElement *mixer = gst_element_factory_make("audiomixer", "ro-music-crossfade-mixer");
+    GstElement *outputConvert = gst_element_factory_make("audioconvert", nullptr);
+    GstElement *sink = createAudioSink(deviceId);
+    // interaudiosrc is a live, self-timestamping source that is already paced
+    // in real time. With sync=true, pipewiresink (PipeWire 1.6) waits on its own
+    // pipewireclock, which only advances once samples flow: the stream never
+    // starts and the stalled node blocks the whole PipeWire sink for every
+    // application. Let the live source pace the output instead.
+    if(sink != nullptr && g_object_class_find_property(G_OBJECT_GET_CLASS(sink), "sync") != nullptr) {
+        g_object_set(sink, "sync", FALSE, nullptr);
+    }
+    const std::array<GstElement *, 13> elements{
+        sourceA, sourceB, queueA, queueB, convertA, convertB, resampleA, resampleB,
+        capsA, capsB, mixer, outputConvert, sink,
+    };
+    if(pipeline == nullptr
+       || std::any_of(elements.cbegin(), elements.cend(), [](GstElement *element) {
+              return element == nullptr;
+          })) {
+        for(GstElement *element : elements) {
+            if(element != nullptr) {
+                gst_object_unref(element);
+            }
+        }
+        if(pipeline != nullptr) {
+            gst_object_unref(pipeline);
+        }
+        return nullptr;
+    }
+
+    const QByteArray channelA = QStringLiteral("%1-deck-0").arg(m_crossfadeChannelPrefix).toUtf8();
+    const QByteArray channelB = QStringLiteral("%1-deck-1").arg(m_crossfadeChannelPrefix).toUtf8();
+    g_object_set(sourceA, "channel", channelA.constData(), "do-timestamp", TRUE,
+                 "automatic-eos", FALSE, nullptr);
+    g_object_set(sourceB, "channel", channelB.constData(), "do-timestamp", TRUE,
+                 "automatic-eos", FALSE, nullptr);
+    g_object_set(mixer, "ignore-inactive-pads", TRUE, nullptr);
+    GstCaps *caps = gst_caps_new_simple(
+        "audio/x-raw",
+        "format", G_TYPE_STRING, "F32LE",
+        "rate", G_TYPE_INT, 48000,
+        "channels", G_TYPE_INT, 2,
+        "layout", G_TYPE_STRING, "interleaved",
+        nullptr);
+    g_object_set(capsA, "caps", caps, nullptr);
+    g_object_set(capsB, "caps", caps, nullptr);
+    gst_caps_unref(caps);
+
+    for(GstElement *element : elements) {
+        gst_bin_add(GST_BIN(pipeline), element);
+    }
+    const bool linkedA = gst_element_link_many(
+        sourceA, queueA, convertA, resampleA, capsA, mixer, nullptr);
+    const bool linkedB = gst_element_link_many(
+        sourceB, queueB, convertB, resampleB, capsB, mixer, nullptr);
+    const bool linkedOutput = gst_element_link_many(mixer, outputConvert, sink, nullptr);
+    if(!linkedA || !linkedB || !linkedOutput) {
+        gst_object_unref(pipeline);
+        return nullptr;
+    }
+    *busOut = gst_element_get_bus(pipeline);
+    if(*busOut == nullptr) {
+        gst_object_unref(pipeline);
+        return nullptr;
+    }
+    return pipeline;
+}
+
+void PlaybackController::processOutputBus()
+{
+    if(m_outputBus == nullptr) {
+        return;
+    }
+    while(GstMessage *message = gst_bus_pop(m_outputBus)) {
+        if(GST_MESSAGE_TYPE(message) == GST_MESSAGE_ERROR) {
+            GError *error = nullptr;
+            gchar *debug = nullptr;
+            gst_message_parse_error(message, &error, &debug);
+            m_audioDiagnosticError = error != nullptr
+                ? QString::fromUtf8(error->message)
+                : QStringLiteral("Ses karıştırıcı çıkışında bilinmeyen hata");
+            emit audioDiagnosticsChanged();
+            setError(m_audioDiagnosticError);
+            g_clear_error(&error);
+            g_free(debug);
+        }
+        gst_message_unref(message);
+    }
+}
+
 bool PlaybackController::applyAudioOutputDevice(const QString &deviceId, bool forceReload)
 {
     if(m_playbin == nullptr) {
@@ -880,6 +1703,45 @@ bool PlaybackController::applyAudioOutputDevice(const QString &deviceId, bool fo
         return deviceId.isEmpty();
     }
     if(!forceReload && deviceId == m_audioOutputDeviceId) {
+        return true;
+    }
+
+    if(m_audioRouterAvailable) {
+        GstBus *newBus = nullptr;
+        GstElement *newPipeline = createOutputPipeline(deviceId, &newBus);
+        if(newPipeline == nullptr || newBus == nullptr) {
+            m_audioDiagnosticError = QStringLiteral(
+                "PipeWire ses karıştırıcı çıkışı oluşturulamadı.");
+            emit audioDiagnosticsChanged();
+            return false;
+        }
+        cancelCrossfade();
+        if(gst_element_set_state(newPipeline, GST_STATE_PLAYING)
+           == GST_STATE_CHANGE_FAILURE) {
+            gst_element_set_state(newPipeline, GST_STATE_NULL);
+            gst_object_unref(newBus);
+            gst_object_unref(newPipeline);
+            m_audioDiagnosticError = QStringLiteral(
+                "Yeni PipeWire ses karıştırıcı çıkışı başlatılamadı.");
+            emit audioDiagnosticsChanged();
+            return false;
+        }
+        if(m_outputPipeline != nullptr) {
+            gst_element_set_state(m_outputPipeline, GST_STATE_NULL);
+        }
+        if(m_outputBus != nullptr) {
+            gst_object_unref(m_outputBus);
+        }
+        if(m_outputPipeline != nullptr) {
+            gst_object_unref(m_outputPipeline);
+        }
+        m_outputPipeline = newPipeline;
+        m_outputBus = newBus;
+        m_audioOutputDeviceId = deviceId;
+        m_audioDiagnosticError.clear();
+        emit audioOutputDeviceChanged();
+        emit audioDiagnosticsChanged();
+        updateOutputDiagnostics();
         return true;
     }
 
@@ -926,14 +1788,69 @@ bool PlaybackController::applyAudioOutputDevice(const QString &deviceId, bool fo
 
 void PlaybackController::processBus()
 {
-    if(m_bus == nullptr) {
-        return;
+    processOutputBus();
+    processBus(m_bus, false);
+    if(m_crossfadeIncomingBus != nullptr && m_crossfadeIncomingBus != m_bus) {
+        processBus(m_crossfadeIncomingBus, false);
     }
-    while(GstMessage *message = gst_bus_pop(m_bus)) {
-        handleMessage(message);
-        gst_message_unref(message);
+    if(m_crossfadeOutgoingBus != nullptr && m_crossfadeOutgoingBus != m_bus) {
+        processBus(m_crossfadeOutgoingBus, true);
     }
     updatePosition();
+    updateCrossfade();
+}
+
+void PlaybackController::processBus(GstBus *bus, bool outgoing)
+{
+    if(bus == nullptr) {
+        return;
+    }
+    bool finishAfterDrain = false;
+    bool cancelAfterDrain = false;
+    QString incomingError;
+    while(GstMessage *message = gst_bus_pop(bus)) {
+        const GstMessageType type = GST_MESSAGE_TYPE(message);
+        if(outgoing) {
+            if(type == GST_MESSAGE_ERROR || type == GST_MESSAGE_EOS) {
+                finishAfterDrain = true;
+            }
+        } else if(bus != m_bus) {
+            if(type == GST_MESSAGE_ERROR) {
+                GError *error = nullptr;
+                gchar *debug = nullptr;
+                gst_message_parse_error(message, &error, &debug);
+                incomingError = error != nullptr
+                    ? QString::fromUtf8(error->message)
+                    : QStringLiteral("İkinci ses kolunda bilinmeyen hata");
+                cancelAfterDrain = true;
+                g_clear_error(&error);
+                g_free(debug);
+            } else if(type == GST_MESSAGE_EOS) {
+                incomingError = QStringLiteral(
+                    "Hedef parça geçiş tamamlanmadan sona erdi");
+                cancelAfterDrain = true;
+            }
+        } else if(m_crossfadeActive && !m_crossfadePromoted && type == GST_MESSAGE_EOS) {
+            finishAfterDrain = true;
+        } else {
+            handleMessage(message);
+        }
+        gst_message_unref(message);
+        if(finishAfterDrain || cancelAfterDrain) {
+            break;
+        }
+    }
+    if(cancelAfterDrain) {
+        cancelCrossfade();
+        m_audioDiagnosticError = QStringLiteral(
+            "Çapraz geçiş hedefi açılamadı: %1").arg(incomingError);
+        emit audioDiagnosticsChanged();
+    } else if(finishAfterDrain) {
+        if(!m_crossfadePromoted) {
+            promoteCrossfadeIncoming();
+        }
+        finishCrossfade();
+    }
 }
 
 void PlaybackController::handleMessage(GstMessage *message)
@@ -1027,11 +1944,11 @@ void PlaybackController::handleMessage(GstMessage *message)
             break;
         }
         if(m_repeatMode == RepeatTrack && m_queue->currentIndex() >= 0) {
-            playIndex(m_queue->currentIndex());
+            playIndexDirect(m_queue->currentIndex());
         } else if(m_queue->currentIndex() + 1 < m_queue->count()) {
-            next();
+            playIndexDirect(m_queue->currentIndex() + 1);
         } else if(m_repeatMode == RepeatQueue && m_queue->count() > 0) {
-            playIndex(0);
+            playIndexDirect(0);
         } else {
             stop();
         }
@@ -1075,6 +1992,8 @@ void PlaybackController::loadCurrent(bool startPlaying)
     const QByteArray uri = track->url.toEncoded();
     g_object_set(m_playbin, "uri", uri.constData(), nullptr);
     m_positionMs = 0;
+    m_lastObservedPositionMs = 0;
+    m_automaticCrossfadeSuppressed = false;
     m_durationMs = track->durationUs / 1000;
     emit positionChanged();
     emit durationChanged();
@@ -1343,7 +2262,11 @@ void PlaybackController::updateOutputDiagnostics()
         return;
     }
     GstElement *sink = nullptr;
-    g_object_get(m_playbin, "audio-sink", &sink, nullptr);
+    if(m_audioRouterAvailable && m_outputPipeline != nullptr) {
+        sink = gst_bin_get_by_name(GST_BIN(m_outputPipeline), "ro-music-audio-sink");
+    } else {
+        g_object_get(m_playbin, "audio-sink", &sink, nullptr);
+    }
     if(sink == nullptr) {
         return;
     }
@@ -1408,10 +2331,28 @@ void PlaybackController::updatePosition()
     if(positionChanged) {
         emit this->positionChanged();
     }
+
+    const bool automaticEnabled = m_crossfadeMode == CrossfadeAutomatic
+        || m_crossfadeMode == CrossfadeAutomaticAndManual;
+    if(automaticEnabled && !m_crossfadeActive && !m_automaticCrossfadeSuppressed
+       && !m_seekInProgress && m_repeatMode != RepeatTrack && m_state == State::Playing
+       && m_durationMs > 500 && nextQueueIndex() >= 0) {
+        const qint64 requestedWindow = static_cast<qint64>(m_crossfadeDurationSeconds) * 1000;
+        const qint64 effectiveWindow = std::max<qint64>(250,
+            std::min(requestedWindow, m_durationMs / 2));
+        const qint64 threshold = m_durationMs - effectiveWindow;
+        if(m_lastObservedPositionMs < threshold && m_positionMs >= threshold) {
+            startCrossfade(nextQueueIndex(), true);
+        }
+    }
+    m_lastObservedPositionMs = m_positionMs;
 }
 
 void PlaybackController::stabilizeQueuedTransition()
 {
+    if(m_crossfadeActive) {
+        cancelCrossfade();
+    }
     if(!m_gaplessQueued.load()) {
         return;
     }
