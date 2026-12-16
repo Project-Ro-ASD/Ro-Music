@@ -3,6 +3,7 @@
 
 #include <QSettings>
 #include <QTemporaryDir>
+#include <QSignalSpy>
 #include <QtTest>
 
 using RoMusic::AppSettings;
@@ -17,6 +18,7 @@ private slots:
     void persistsReplayGainMode();
     void persistsEqualizerSettings();
     void persistsCrossfadeSettings();
+    void trackNotificationsAreOffByDefault();
     void nonPersistentModeLeavesSettingsUntouched();
 };
 
@@ -149,6 +151,30 @@ void AppSettingsTest::persistsCrossfadeSettings()
     AppSettings restored(true);
     QCOMPARE(restored.crossfadeMode(), 3);
     QCOMPARE(restored.crossfadeDurationSeconds(), 12);
+}
+
+void AppSettingsTest::trackNotificationsAreOffByDefault()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
+    QCoreApplication::setApplicationName(QStringLiteral("SettingsNotifications"));
+
+    {
+        AppSettings settings(true);
+        QCOMPARE(settings.trackNotificationsEnabled(), false);
+        QSignalSpy changed(&settings, &AppSettings::trackNotificationsEnabledChanged);
+        settings.setTrackNotificationsEnabled(true);
+        settings.setTrackNotificationsEnabled(true);
+        QCOMPARE(changed.count(), 1);
+    }
+    {
+        AppSettings restored(true);
+        QCOMPARE(restored.trackNotificationsEnabled(), true);
+        restored.setTrackNotificationsEnabled(false);
+    }
+    AppSettings restoredOff(true);
+    QCOMPARE(restoredOff.trackNotificationsEnabled(), false);
 }
 
 QTEST_GUILESS_MAIN(AppSettingsTest)

@@ -12,6 +12,7 @@ class QWindow;
 
 namespace RoMusic {
 
+class AppSettings;
 class PlaybackController;
 
 class KdeDesktopIntegration final : public QObject
@@ -20,7 +21,7 @@ class KdeDesktopIntegration final : public QObject
 
 public:
     explicit KdeDesktopIntegration(PlaybackController *player, QWindow *window,
-                                   QObject *parent = nullptr);
+                                   const AppSettings *settings, QObject *parent = nullptr);
 
 signals:
     void raiseRequested();
@@ -32,6 +33,7 @@ private:
     void sendTrackNotification();
 
     PlaybackController *m_player = nullptr;
+    const AppSettings *m_settings = nullptr;
     QPointer<QWindow> m_window;
     KStatusNotifierItem *m_tray = nullptr;
     QAction *m_showAction = nullptr;

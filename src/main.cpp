@@ -256,7 +256,7 @@ int main(int argc, char *argv[])
     std::unique_ptr<RoMusic::PowerEventMonitor> powerEvents;
     if(!diagnosticsMode) {
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-        desktopIntegration = std::make_unique<RoMusic::KdeDesktopIntegration>(&player, window);
+        desktopIntegration = std::make_unique<RoMusic::KdeDesktopIntegration>(&player, window, &appSettings);
         QObject::connect(desktopIntegration.get(), &RoMusic::KdeDesktopIntegration::raiseRequested,
                          &app, [&engine] { raiseRoot(engine); });
         powerEvents = std::make_unique<RoMusic::PowerEventMonitor>();

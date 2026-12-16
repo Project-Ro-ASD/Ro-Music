@@ -1519,3 +1519,15 @@ tarafından kaldırıldı):
   VM'de Plasma testi → ikon → GitHub deposu ve v0.1.0 → Ro-Infrastructure,
   Ro-image-compose ve ro-asd-defaults PR'ları.
 - P2.6 çapraz geçiş kullanıcı kabulü hâlâ açık; özellik varsayılan kapalı.
+
+### 33.1 2026-12-17 Ro-ASD VM sonucu ve bildirim kararı
+
+Ro-ASD integration-0004 kurulu diskinin örtü kopyasında (gerçek Plasma, Ro Koyu
+ve Ro Açık) Ro-Style görünüm, canlı açık/koyu geçiş, kapak arka planı ve dalga,
+tepsi simgesi, MPRIS medya oynatıcı, medya tuşları (oynat/duraklat, sonraki) ve
+sistem ses tuşu doğrulandı. Bulunanlar düzeltildi: boşta sürekli çalışan çıkış
+yönlendiricisi ve etkin pencereye giden bildirim.
+
+Kullanıcı kararı: parça bildirimleri isteğe bağlıdır ve **varsayılan kapalı**
+gelir (Ayarlar → Bildirimler). Açıkken de pencere etkinse bildirim gönderilmez.
+P2.2'deki "her parça değişiminde bildirim" davranışı bu kararla değişmiştir.

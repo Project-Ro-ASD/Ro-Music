@@ -13,6 +13,7 @@ Item {
     objectName: "settingsPage"
     required property var libraryController
     required property var player
+    required property var appSettings
     required property var audioOutputs
     required property color foregroundColor
     required property color mutedColor
@@ -92,6 +93,33 @@ Item {
                             accentColor: root.accentColor
                             onActivated: index => root.animationModeRequested(index)
                         }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: notificationsColumn.implicitHeight + Theme.space5 * 2
+                radius: Theme.radiusHero
+                color: Theme.surfaceGlass
+                ColumnLayout {
+                    id: notificationsColumn
+                    anchors.fill: parent
+                    anchors.margins: Theme.space5
+                    spacing: Theme.space3
+                    Text { text: qsTr("Bildirimler"); color: root.foregroundColor; font.pointSize: Theme.typeTitle; font.bold: true }
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("Ro-Music varsayılan olarak bildirim göstermez. Açarsan yalnız pencere arka plandayken parça değişince bildirim gelir.")
+                        color: root.mutedColor
+                        font.pointSize: Theme.typeBody
+                        wrapMode: Text.Wrap
+                    }
+                    Controls.Switch {
+                        id: trackNotificationsSwitch
+                        text: qsTr("Parça değişince bildirim göster")
+                        checked: root.appSettings.trackNotificationsEnabled
+                        onToggled: root.appSettings.trackNotificationsEnabled = checked
                     }
                 }
             }

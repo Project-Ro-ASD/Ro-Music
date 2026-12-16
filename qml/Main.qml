@@ -599,6 +599,7 @@ Kirigami.ApplicationWindow {
         id: settingsPageComponent
         SettingsPage {
             libraryController: window.libraryController
+            appSettings: window.appSettings
             player: window.player
             audioOutputs: window.audioOutputs
             foregroundColor: window.foregroundColor

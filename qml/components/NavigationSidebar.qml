@@ -108,7 +108,7 @@ Rectangle {
         }
         NavButton {
             text: qsTr("Ayarlar")
-            iconName: "settings-configure"
+            iconName: "configure"
             selected: root.currentPage === "settings"
             onClicked: root.settingsRequested()
         }

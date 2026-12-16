@@ -2,6 +2,7 @@
 #include "KdeDesktopIntegration.h"
 
 #include "audio/PlaybackController.h"
+#include "settings/AppSettings.h"
 #include "library/QueueModel.h"
 
 #include <KNotification>
@@ -37,9 +38,10 @@ QString notificationDetails(const PlaybackController *player)
 } // namespace
 
 KdeDesktopIntegration::KdeDesktopIntegration(PlaybackController *player, QWindow *window,
-                                             QObject *parent)
+                                             const AppSettings *settings, QObject *parent)
     : QObject(parent)
     , m_player(player)
+    , m_settings(settings)
     , m_window(window)
     , m_observedTrackId(player->currentTrackId())
 {
@@ -177,9 +179,11 @@ void KdeDesktopIntegration::sendTrackNotification()
     if(m_trackNotification) {
         m_trackNotification->close();
     }
-    // Ro-Theme rehber 08: what the user is looking at is not notified. While the
-    // window is active the track change is already on screen.
-    if(QGuiApplication::applicationState() == Qt::ApplicationActive) {
+    // Opt-in only (Settings → Bildirimler, off by default). Even when enabled, Ro-Theme
+    // rehber 08: what the user is looking at is not notified, so an active window
+    // never gets one.
+    if(m_settings == nullptr || !m_settings->trackNotificationsEnabled()
+       || QGuiApplication::applicationState() == Qt::ApplicationActive) {
         return;
     }
 

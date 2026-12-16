@@ -48,6 +48,8 @@ AppSettings::AppSettings(bool persistent, QObject *parent)
         settings.value(QStringLiteral("audio/crossfadeMode"), 0).toInt(), 0, 3);
     m_crossfadeDurationSeconds = std::clamp(
         settings.value(QStringLiteral("audio/crossfadeDurationSeconds"), 5).toInt(), 1, 12);
+    m_trackNotificationsEnabled =
+        settings.value(QStringLiteral("notifications/trackChanged"), false).toBool();
 }
 
 int AppSettings::animationMode() const
@@ -73,6 +75,20 @@ int AppSettings::equalizerPreset() const { return m_equalizerPreset; }
 QVariantList AppSettings::equalizerBandGains() const { return m_equalizerBandGains; }
 int AppSettings::crossfadeMode() const { return m_crossfadeMode; }
 int AppSettings::crossfadeDurationSeconds() const { return m_crossfadeDurationSeconds; }
+bool AppSettings::trackNotificationsEnabled() const { return m_trackNotificationsEnabled; }
+
+void AppSettings::setTrackNotificationsEnabled(bool enabled)
+{
+    if(m_trackNotificationsEnabled == enabled) {
+        return;
+    }
+    m_trackNotificationsEnabled = enabled;
+    if(m_persistent) {
+        QSettings settings;
+        settings.setValue(QStringLiteral("notifications/trackChanged"), enabled);
+    }
+    emit trackNotificationsEnabledChanged();
+}
 
 void AppSettings::saveAppearance(int animationMode, int visualQuality)
 {

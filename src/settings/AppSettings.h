@@ -10,6 +10,8 @@ namespace RoMusic {
 class AppSettings final : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(bool trackNotificationsEnabled READ trackNotificationsEnabled
+                   WRITE setTrackNotificationsEnabled NOTIFY trackNotificationsEnabledChanged)
 
 public:
     explicit AppSettings(bool persistent, QObject *parent = nullptr);
@@ -29,6 +31,9 @@ public:
     QVariantList equalizerBandGains() const;
     int crossfadeMode() const;
     int crossfadeDurationSeconds() const;
+    // Track-change notifications are opt-in: off unless the user turns them on.
+    bool trackNotificationsEnabled() const;
+    void setTrackNotificationsEnabled(bool enabled);
     Q_INVOKABLE void saveAppearance(int animationMode, int visualQuality);
     Q_INVOKABLE void saveWorkspace(int sidebarWidth, bool sidebarCollapsed, int queueWidth);
     void savePlaybackModes(bool shuffleEnabled, int repeatMode);
@@ -36,6 +41,9 @@ public:
     void saveReplayGainMode(int mode);
     void saveEqualizer(bool enabled, int preset, const QVariantList &bandGains);
     void saveCrossfade(int mode, int durationSeconds);
+
+signals:
+    void trackNotificationsEnabledChanged();
 
 private:
     bool m_persistent = true;
@@ -54,6 +62,7 @@ private:
     QVariantList m_equalizerBandGains;
     int m_crossfadeMode = 0;
     int m_crossfadeDurationSeconds = 5;
+    bool m_trackNotificationsEnabled = false;
 };
 
 } // namespace RoMusic
