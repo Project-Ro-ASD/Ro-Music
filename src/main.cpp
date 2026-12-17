@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "AppDisplayName.h"
 #include "audio/AudioOutputManager.h"
 #include "audio/PlaybackController.h"
 #include "integrations/KdeDesktopIntegration.h"
@@ -109,7 +110,9 @@ int main(int argc, char *argv[])
 
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("Ro-Music"));
-    app.setApplicationDisplayName(QStringLiteral("Ro-Music"));
+    // Ayar yolu ve --version için kimlik "Ro-Music" kalır; kullanıcıya görünen ad sistem
+    // diline göre Müzik / Music (Ro-ASD uygulama adlandırma v1).
+    app.setApplicationDisplayName(RoMusic::AppDisplayName::current());
     app.setApplicationVersion(QStringLiteral(RO_MUSIC_VERSION));
     app.setOrganizationName(QStringLiteral("Ro-ASD"));
     app.setOrganizationDomain(QStringLiteral("roasd.org"));

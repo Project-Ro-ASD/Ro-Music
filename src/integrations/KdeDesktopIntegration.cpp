@@ -56,7 +56,7 @@ KdeDesktopIntegration::KdeDesktopIntegration(PlaybackController *player, QWindow
     m_tray = new KStatusNotifierItem(QStringLiteral("org.roasd.RoMusic"), this);
     m_tray->setCategory(KStatusNotifierItem::ApplicationStatus);
     m_tray->setStatus(KStatusNotifierItem::Active);
-    m_tray->setTitle(QStringLiteral("Ro-Music"));
+    m_tray->setTitle(QGuiApplication::applicationDisplayName());
     m_tray->setAssociatedWindow(window);
     m_tray->setStandardActionsEnabled(false);
 
@@ -69,7 +69,7 @@ KdeDesktopIntegration::KdeDesktopIntegration(PlaybackController *player, QWindow
 
     auto *menu = new QMenu;
     m_showAction = menu->addAction(QIcon::fromTheme(QStringLiteral("window")),
-                                   QStringLiteral("Ro-Music'i Göster"));
+                                   QStringLiteral("Pencereyi Göster"));
     menu->addSeparator();
     m_previousAction = menu->addAction(QIcon::fromTheme(QStringLiteral("media-skip-backward")),
                                        QStringLiteral("Önceki"));
@@ -157,7 +157,7 @@ void KdeDesktopIntegration::updateTray()
                                                         : QStringLiteral("media-playback-start")));
 
     const QString title = m_player->currentTrackId().isEmpty()
-        ? QStringLiteral("Ro-Music") : m_player->title();
+        ? QGuiApplication::applicationDisplayName() : m_player->title();
     const QString subtitle = m_player->currentTrackId().isEmpty()
         ? QStringLiteral("Çalmaya hazır") : notificationDetails(m_player);
     const QIcon themedIcon = QIcon::fromTheme(QString::fromLatin1(ApplicationIconName));
@@ -215,7 +215,7 @@ void KdeDesktopIntegration::sendTrackNotification()
         }
     }
 
-    auto *showAction = notification->addDefaultAction(QStringLiteral("Ro-Music'i Göster"));
+    auto *showAction = notification->addDefaultAction(QStringLiteral("Pencereyi Göster"));
     connect(showAction, &KNotificationAction::activated,
             this, &KdeDesktopIntegration::raiseRequested);
     auto *playPauseAction = notification->addAction(QStringLiteral("Duraklat"));

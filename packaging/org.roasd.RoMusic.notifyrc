@@ -1,8 +1,10 @@
 [Global]
 IconName=org.roasd.RoMusic
 DesktopEntry=org.roasd.RoMusic
-Name=Ro-Music
-Comment=Ro-Music masaüstü bildirimleri
+Name=Music
+Name[tr]=Müzik
+Comment=Music desktop notifications
+Comment[tr]=Müzik masaüstü bildirimleri
 
 [Event/trackChanged]
 Name=Parça değişti

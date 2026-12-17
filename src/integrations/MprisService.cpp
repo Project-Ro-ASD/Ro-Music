@@ -6,6 +6,7 @@
 #include "library/QueueModel.h"
 
 #include <QCoreApplication>
+#include <QGuiApplication>
 #include <QDBusAbstractAdaptor>
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -44,7 +45,8 @@ public:
     bool canQuit() const { return true; }
     bool canRaise() const { return true; }
     bool hasTrackList() const { return false; }
-    QString identity() const { return QStringLiteral("Ro-Music"); }
+    // Plasma medya denetimlerinde görünen ad: Müzik / Music.
+    QString identity() const { return QGuiApplication::applicationDisplayName(); }
     QString desktopEntry() const { return QStringLiteral("org.roasd.RoMusic"); }
     QStringList supportedUriSchemes() const { return {QStringLiteral("file")}; }
     QStringList supportedMimeTypes() const
