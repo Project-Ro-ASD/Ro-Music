@@ -32,7 +32,8 @@ Kirigami.ApplicationWindow {
     minimumWidth: 940
     minimumHeight: 640
     visible: true
-    title: player.title ? player.title + " — Ro-Music" : "Ro-Music"
+    title: player.title ? player.title + " — " + Application.displayName
+                        : Application.displayName
     color: Theme.appBackground
 
     // Cover-driven window wash: the cover tone is laid over the scheme background, in the

@@ -28,6 +28,7 @@ endif()
 qt_standard_project_setup(REQUIRES 6.8)
 
 set(RO_MUSIC_CORE_SOURCES
+    src/AppDisplayName.h
     src/audio/AudioOutputManager.cpp
     src/audio/AudioOutputManager.h
     src/audio/PlaybackController.cpp
@@ -200,6 +201,22 @@ target_compile_options(ro-music-settings-test PRIVATE
     $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Werror=return-type>
 )
 add_test(NAME ro-music-settings-test COMMAND ro-music-settings-test)
+
+# Kullanıcıya görünen ad: uygulama içi ad, masaüstü dosyası ve AppStream aynı.
+qt_add_executable(ro-music-display-name-test
+    tests/AppDisplayNameTest.cpp
+    src/AppDisplayName.h
+)
+target_include_directories(ro-music-display-name-test PRIVATE src)
+target_compile_definitions(ro-music-display-name-test PRIVATE
+    RO_MUSIC_TEST_DESKTOP_FILE="${CMAKE_CURRENT_SOURCE_DIR}/packaging/org.roasd.RoMusic.desktop"
+    RO_MUSIC_TEST_METAINFO_FILE="${CMAKE_CURRENT_SOURCE_DIR}/packaging/org.roasd.RoMusic.metainfo.xml"
+)
+target_link_libraries(ro-music-display-name-test PRIVATE Qt6::Core Qt6::Test)
+target_compile_options(ro-music-display-name-test PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Werror=return-type>
+)
+add_test(NAME ro-music-display-name-test COMMAND ro-music-display-name-test)
 
 qt_add_executable(ro-music-mpris-track-id-test
     tests/MprisTrackIdTest.cpp

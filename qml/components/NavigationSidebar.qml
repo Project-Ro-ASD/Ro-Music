@@ -81,7 +81,7 @@ Rectangle {
             Kirigami.Heading {
                 visible: !root.compact
                 Layout.fillWidth: true
-                text: "Ro-Music"
+                text: Application.displayName
                 level: 2
                 elide: Text.ElideRight
             }

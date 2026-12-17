@@ -1,12 +1,13 @@
 [Desktop Entry]
 Type=Application
-Name=Ro-Music
+Name=Music
+Name[tr]=Müzik
 GenericName=Music Player
 GenericName[tr]=Müzik Çalar
 Comment=Play and organize your local music library
 Comment[tr]=Yerel müzik kütüphaneni çal ve düzenle
-Keywords=music;audio;player;library;playlist;mp3;flac;
-Keywords[tr]=müzik;ses;çalar;oynatıcı;kütüphane;çalma listesi;şarkı;mp3;flac;
+Keywords=Ro-Music;RoMusic;Ro Music;music;audio;player;library;playlist;mp3;flac;
+Keywords[tr]=Ro-Music;RoMusic;Ro Music;müzik;ses;çalar;oynatıcı;kütüphane;çalma listesi;şarkı;mp3;flac;
 Exec=ro-music %U
 Icon=org.roasd.RoMusic
 Terminal=false

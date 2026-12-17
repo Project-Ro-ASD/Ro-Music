@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
   <id>org.roasd.RoMusic</id>
-  <name>Ro-Music</name>
+  <name>Music</name>
+  <name xml:lang="tr">Müzik</name>
   <summary>Play and organize your local music library</summary>
   <summary xml:lang="tr">Yerel müzik kütüphaneni çal ve düzenle</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <description>
-    <p>Ro-Music is the music player of Ro-ASD. It plays the music files on
+    <p>Music (Ro-Music) is the music player of Ro-ASD. It plays the music files on
     your computer with gapless playback, ReplayGain, a 10-band equalizer and
     optional crossfade, keeps a fast library of your music folders and fits
     into KDE Plasma: media controls, keyboard media keys and the system tray.
@@ -15,7 +16,7 @@
     scheme.</p>
     <p>Online suggestions from MusicBrainz run only when you ask for them and
     never change your music files.</p>
-    <p xml:lang="tr">Ro-Music, Ro-ASD'nin müzik çalarıdır. Bilgisayarındaki
+    <p xml:lang="tr">Müzik (Ro-Music), Ro-ASD'nin müzik çalarıdır. Bilgisayarındaki
     müzik dosyalarını kesintisiz geçiş, ReplayGain, 10 bantlı ekolayzır ve
     isteğe bağlı çapraz geçişle çalar; müzik klasörlerinden hızlı bir
     kütüphane oluşturur ve KDE Plasma ile bütünleşir: medya denetimleri,

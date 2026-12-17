@@ -230,7 +230,7 @@ Controls.Dialog {
                         }
                         Text {
                             Layout.fillWidth: true
-                            text: qsTr("Ro-Music güveni: %1/100 (%2)  ·  MusicBrainz: %3/100  ·  %4")
+                            text: qsTr("Yerel eşleşme güveni: %1/100 (%2)  ·  MusicBrainz: %3/100  ·  %4")
                                   .arg(suggestionCard.modelData.localScore)
                                   .arg(suggestionCard.modelData.confidenceLabel)
                                   .arg(suggestionCard.modelData.providerScore)
