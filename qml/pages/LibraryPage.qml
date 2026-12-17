@@ -350,7 +350,7 @@ Item {
                         TapHandler {
                             onTapped: eventPoint => {
                                 if (eventPoint.position.y < playlistActions.y - Theme.space1) {
-                                    GridView.view.currentIndex = playlistCard.index
+                                    playlistCard.GridView.view.currentIndex = playlistCard.index
                                     root.playlistOpened(playlistCard.modelData.id, playlistCard.modelData.name,
                                                         playlistCard.modelData.coverKey || "vinyl")
                                 }
@@ -490,23 +490,25 @@ Item {
             required property int index
             required property string name
             required property int trackCount
+            // GridView.view ekli özelliği yalnız delegate kökünde dolu; iç öğelerde null döner.
+            readonly property GridView grid: GridView.view
             width: 214
             height: 258
             CollectionCard {
                 id: collectionCard
                 anchors.fill: parent
-                kind: GridView.view ? GridView.view.objectName : ""
+                kind: collectionDelegate.grid ? collectionDelegate.grid.collectionKind : ""
                 name: collectionDelegate.name
                 trackCount: collectionDelegate.trackCount
                 foregroundColor: root.foregroundColor
                 mutedColor: root.mutedColor
                 accentColor: root.accentColor
-                selected: GridView.view
-                          ? GridView.view.currentIndex === collectionDelegate.index
+                selected: collectionDelegate.grid
+                          ? collectionDelegate.grid.currentIndex === collectionDelegate.index
                           : false
                 onClicked: {
-                    if (GridView.view) {
-                        GridView.view.currentIndex = collectionDelegate.index
+                    if (collectionDelegate.grid) {
+                        collectionDelegate.grid.currentIndex = collectionDelegate.index
                         root.collectionOpened(collectionCard.kind, collectionCard.name)
                     }
                 }
