@@ -49,6 +49,12 @@
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.2" date="2026-12-19">
+      <description>
+        <p>Album, artist and genre cards in the library open when clicked.</p>
+        <p xml:lang="tr">Kütüphanede albüm, sanatçı ve tür kartları tıklanınca açılır.</p>
+      </description>
+    </release>
     <release version="0.1.1" date="2026-12-17">
       <description>
         <p>The display name follows the system language: Music.</p>

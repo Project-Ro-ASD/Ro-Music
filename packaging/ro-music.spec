@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           ro-music
-Version:        0.1.1
+Version:        0.1.2
 Release:        1%{?dist}
 Summary:        Local music player for KDE Plasma and Ro-ASD
 License:        GPL-3.0-or-later
@@ -90,6 +90,9 @@ ctest --test-dir %{__cmake_builddir} --output-on-failure --timeout 300 -j1
 %{_metainfodir}/org.roasd.RoMusic.metainfo.xml
 
 %changelog
+* Sat Dec 19 2026 Project Ro-ASD <noreply@ro-asd.org> - 0.1.2-1
+- Library: album, artist and genre cards open when clicked
+
 * Thu Dec 17 2026 Project Ro-ASD <noreply@ro-asd.org> - 0.1.1-1
 - Display name follows the system language: Music / Müzik
 
