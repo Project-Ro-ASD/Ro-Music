@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 cmake_minimum_required(VERSION 3.28)
 
-project(RoMusic VERSION 0.1.2 LANGUAGES CXX)
+project(RoMusic VERSION 0.1.3 LANGUAGES CXX)
 
 # Single source of the version: --version, MPRIS and the MusicBrainz User-Agent.
 add_compile_definitions(RO_MUSIC_VERSION="${PROJECT_VERSION}")

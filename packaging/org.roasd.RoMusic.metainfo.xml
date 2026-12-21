@@ -49,6 +49,12 @@
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.3" date="2026-12-22">
+      <description>
+        <p>A track length learned during playback is announced to the desktop, so media controls can show and seek it.</p>
+        <p xml:lang="tr">Çalarken öğrenilen parça süresi masaüstüne duyurulur; medya denetimleri süreyi gösterebilir ve sarabilir.</p>
+      </description>
+    </release>
     <release version="0.1.2" date="2026-12-19">
       <description>
         <p>Album, artist and genre cards in the library open when clicked.</p>
