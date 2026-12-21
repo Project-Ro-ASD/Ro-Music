@@ -203,6 +203,11 @@ MprisService::MprisService(PlaybackController *player, QObject *parent)
             {QStringLiteral("CanSeek"), m_player->durationMs() > 0},
         });
     });
+    // The library may not know a track's length; GStreamer reports it after playback starts.
+    connect(m_player, &PlaybackController::durationChanged, this, [this] {
+        notifyPlayer({{QStringLiteral("Metadata"), metadata()},
+                      {QStringLiteral("CanSeek"), m_player->durationMs() > 0}});
+    });
     connect(m_player, &PlaybackController::volumeChanged, this, [this] {
         notifyPlayer({{QStringLiteral("Volume"), m_player->volume()}});
     });
@@ -259,7 +264,9 @@ QVariantMap MprisService::metadata() const
     if(m_player->currentTrackId().isEmpty()) {
         return result;
     }
-    result.insert(QStringLiteral("mpris:length"), m_player->durationMs() * 1000);
+    if(m_player->durationMs() > 0) {
+        result.insert(QStringLiteral("mpris:length"), m_player->durationMs() * 1000);
+    }
     result.insert(QStringLiteral("xesam:title"), m_player->title());
     result.insert(QStringLiteral("xesam:artist"), QStringList{m_player->artist()});
     if(!m_player->album().isEmpty()) {

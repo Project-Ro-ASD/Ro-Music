@@ -29,6 +29,8 @@ BuildRequires:  appstream
 BuildRequires:  gstreamer1-plugins-base
 BuildRequires:  gstreamer1-plugins-good
 BuildRequires:  gstreamer1-plugins-bad-free
+# dbus-run-session: the MPRIS test runs on a private bus.
+BuildRequires:  dbus-daemon
 BuildRequires:  qt6-qtbase-gui
 BuildRequires:  kf6-kirigami
 

@@ -408,6 +408,45 @@ target_compile_options(ro-music-playback-test PRIVATE
 add_test(NAME ro-music-playback-test COMMAND ro-music-playback-test)
 set_tests_properties(ro-music-playback-test PROPERTIES TIMEOUT 45)
 
+# D-Bus test: always on a private bus so it never touches the user's session or a running Ro-Music.
+find_program(DBUS_RUN_SESSION_EXECUTABLE dbus-run-session)
+if(DBUS_RUN_SESSION_EXECUTABLE)
+    qt_add_executable(ro-music-mpris-service-test
+        tests/MprisServiceTest.cpp
+        src/audio/PlaybackController.cpp
+        src/audio/PlaybackController.h
+        src/integrations/MprisService.cpp
+        src/integrations/MprisService.h
+        src/integrations/MprisTrackId.cpp
+        src/integrations/MprisTrackId.h
+        src/library/QueueModel.cpp
+        src/library/QueueModel.h
+        src/library/Track.h
+        src/metadata/MetadataReader.cpp
+        src/metadata/MetadataReader.h
+        src/visual/PaletteExtractor.cpp
+        src/visual/PaletteExtractor.h
+    )
+    target_include_directories(ro-music-mpris-service-test PRIVATE src)
+    target_link_libraries(ro-music-mpris-service-test PRIVATE
+        Qt6::Concurrent
+        Qt6::Core
+        Qt6::DBus
+        Qt6::Gui
+        Qt6::Test
+        PkgConfig::GStreamer
+        PkgConfig::GStreamerController
+        TagLib::tag
+    )
+    target_compile_options(ro-music-mpris-service-test PRIVATE
+        $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic -Werror=return-type>
+    )
+    add_test(NAME ro-music-mpris-service-test
+        COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:ro-music-mpris-service-test>
+    )
+    set_tests_properties(ro-music-mpris-service-test PROPERTIES TIMEOUT 30)
+endif()
+
 qt_add_executable(ro-music-metadata-test
     tests/MetadataReaderTest.cpp
     src/library/Track.h
