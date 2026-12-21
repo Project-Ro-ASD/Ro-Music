@@ -4,7 +4,7 @@ Ro-Music, Ro-ASD'nin müzik çalarıdır: bilgisayarındaki müzik dosyalarını
 müzik klasörlerinden hızlı bir kütüphane kurar ve KDE Plasma ile bütünleşir.
 *Ro-Music is the local music player of Ro-ASD, built for KDE Plasma.*
 
-Sürüm: **0.1.2** · Lisans: GPL-3.0-or-later · Hedef: Fedora 44, KDE Plasma 6, Wayland
+Sürüm: **0.1.3** · Lisans: GPL-3.0-or-later · Hedef: Fedora 44, KDE Plasma 6, Wayland
 
 ## Neler var
 
@@ -47,7 +47,7 @@ yazar ve kapanır; ayrıntılar `docs/CONTINUATION.md` içindedir.
 ## Paketleme ve yayın
 
 - RPM: `packaging/ro-music.spec`; yerelde Fedora 44 üzerinde
-  `tools/build-rpm 0.1.2 x86_64 çıktı-klasörü`.
+  `tools/build-rpm 0.1.3 x86_64 çıktı-klasörü`.
 - CI: `tools/project-ci` (sözleşme, RoTokens, Ro tema denetimi, metadata,
   derleme, qmllint, testler) `ro-app-gate` kontrolünde toplanır.
 - Yayın: tam `vX.Y.Z` etiketi `.github/workflows/release.yml` ile x86_64 ve
